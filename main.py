@@ -11,7 +11,9 @@ import argparse
 def parse_args() -> argparse.Namespace:
     """Phân tích tham số dòng lệnh để chọn chế độ chạy Desktop hoặc Web."""
     parser = argparse.ArgumentParser(
-        description="VN-ALPR — Hệ thống Nhận diện Biển số xe Việt Nam & Phát hiện Vi phạm Giao thông"
+        description=(
+            "VN-ALPR — Hệ thống Nhận diện Biển số xe Việt Nam & Phát hiện Vi phạm Giao thông"
+        )
     )
     parser.add_argument(
         "--mode",

@@ -73,7 +73,7 @@ def compute_skew(src_img: np.ndarray, center_threshold: int = 0) -> float:
     min_line_y = float("inf")
     min_line_pos = 0
     for idx, line in enumerate(lines):
-        for x1, y1, x2, y2 in line:
+        for _x1, y1, _x2, y2 in line:
             center_y = (y1 + y2) / 2.0
             if center_threshold == 1 and center_y < 7:
                 continue

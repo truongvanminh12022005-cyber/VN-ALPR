@@ -60,6 +60,7 @@ class _DummyRecognizer:
 class TestWebAppRoutes(unittest.TestCase):
     def test_core_routes_and_image_detection_api(self) -> None:
         import cv2
+
         from src.web.app import create_app
 
         with tempfile.TemporaryDirectory() as tmp_dir:
