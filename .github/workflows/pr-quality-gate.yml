@@ -1,0 +1,260 @@
+name: VN-ALPR PR Quality Gate (Build, Test & Rule Audit)
+
+on:
+  pull_request:
+    branches: [main, master]
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main, master]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # 1. Kiểm tra chuẩn PR (tiêu đề Conventional Commits, mô tả, cấu trúc file & bảo mật)
+  pr-hygiene:
+    name: PR Hygiene & Structure
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Thiết lập Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Kiểm tra tiêu đề & mô tả PR theo chuẩn nhóm
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python - <<'PY'
+          import os, re, sys
+
+          title = os.environ.get("PR_TITLE", "").strip()
+          body = os.environ.get("PR_BODY", "").strip()
+          errors = []
+
+          pattern = r"^(feat|fix|docs|refactor|test|chore|style|ci|perf)(\([a-z0-9_-]+\))?:\s+.{5,}"
+          if not re.match(pattern, title):
+              errors.append(
+                  "Tiêu đề PR phải theo chuẩn Conventional Commits, ví dụ: "
+                  "'feat(ocr): bo sung loc ky tu bien so VN' hoặc 'fix(web): sua loi upload video'."
+              )
+
+          if len(body) < 15:
+              errors.append(
+                  "Mô tả PR quá ngắn hoặc bị để trống. Vui lòng nêu rõ mục tiêu thay đổi và cách đã test."
+              )
+
+          if errors:
+              for item in errors:
+                  print(f"❌ {item}")
+              sys.exit(1)
+          print(f"✅ Tiêu đề và mô tả PR hợp lệ: {title}")
+          PY
+
+      - name: Kiểm tra quy tắc cấu trúc thư mục, đặt tên & bảo mật
+        run: python scripts/check_pr_rules.py --mode structure
+
+  # 2. Kiểm tra Backend (PEP 8 / Ruff Lint, phân tầng kiến trúc & Unit/Integration Tests)
+  backend-check:
+    name: Backend Lint, Build & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Thiết lập Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cài thư viện hệ thống cho OpenCV trên Linux
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
+
+      - name: Cache thư viện pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-py312-pip-${{ hashFiles('requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-py312-pip-
+
+      - name: Cài đặt thư viện dự án (PyTorch CPU + requirements.txt + Ruff)
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          pip install -r requirements.txt
+          pip install ruff
+
+      - name: Kiểm tra quy tắc kiến trúc & cú pháp Backend
+        run: python scripts/check_pr_rules.py --mode backend
+
+      - name: Phân tích tĩnh mã nguồn Python (Ruff)
+        run: ruff check main.py src tests scripts
+
+      - name: Kiểm tra điểm chạy CLI chính
+        run: python main.py --help
+
+      - name: Chạy toàn bộ bộ kiểm thử tự động (unittest)
+        run: python -m unittest discover -s tests -v
+
+  # 3. Kiểm tra Frontend (HTML5, cú pháp Jinja2, khớp DOM ID & quy tắc fetch JS)
+  frontend-check:
+    name: Frontend Templates & JS Rules
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Thiết lập Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cài đặt Jinja2 cho kiểm tra template
+        run: pip install jinja2
+
+      - name: Kiểm tra quy tắc Frontend (HTML5 / Jinja2 / DOM ID / JS)
+        run: python scripts/check_pr_rules.py --mode frontend
+
+  # 4. Kiểm tra Data & Models (Schema CSV, chặn log rác, kiểm tra toàn vẹn .pt)
+  data-and-models-check:
+    name: Data CSV & AI Models Rules
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Thiết lập Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Kiểm tra quy tắc Dữ liệu CSV, Ảnh mẫu & Trọng số AI
+        run: python scripts/check_pr_rules.py --mode data
+
+  # 5. Tổng hợp đánh giá & tự động bình luận báo cáo lên Pull Request
+  pr-review-summary:
+    name: Automated PR Review Summary
+    needs: [pr-hygiene, backend-check, frontend-check, data-and-models-check]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Tạo báo cáo tổng hợp và bình luận trên PR
+        uses: actions/github-script@v7
+        env:
+          RES_HYGIENE: ${{ needs.pr-hygiene.result }}
+          RES_BACKEND: ${{ needs.backend-check.result }}
+          RES_FRONTEND: ${{ needs.frontend-check.result }}
+          RES_DATA: ${{ needs.data-and-models-check.result }}
+        with:
+          script: |
+            const statusIcon = (res) => {
+              if (res === 'success') return '✅ Đạt';
+              if (res === 'skipped') return '⏭️ Bỏ qua';
+              return '❌ Không đạt';
+            };
+
+            const prNumber = context.issue.number;
+            const { owner, repo } = context.repo;
+
+            // Liệt kê file thay đổi để phân loại phạm vi mảng PR chạm tới
+            const changedFiles = await github.paginate(github.rest.pulls.listFiles, {
+              owner,
+              repo,
+              pull_number: prNumber,
+              per_page: 100,
+            });
+            const filenames = changedFiles.map((f) => f.filename);
+
+            const areas = new Set();
+            for (const f of filenames) {
+              if (f.startsWith('src/web/templates/') || f.startsWith('src/web/static/')) areas.add('Frontend');
+              else if (f.startsWith('src/core/')) areas.add('Core AI / CV');
+              else if (f.startsWith('src/web/') || f.startsWith('src/desktop/') || f === 'main.py' || f === 'src/config.py') areas.add('Backend');
+              else if (f.startsWith('data/')) areas.add('Data');
+              else if (f.startsWith('models/')) areas.add('Models');
+              else if (f.startsWith('tests/')) areas.add('Tests');
+              else if (f.startsWith('docs/') || f === 'README.md') areas.add('Docs');
+              else if (f.startsWith('.github/') || f.startsWith('scripts/') || f === 'pyproject.toml' || f === 'requirements.txt') areas.add('CI / Config');
+            }
+
+            const results = {
+              hygiene: process.env.RES_HYGIENE,
+              backend: process.env.RES_BACKEND,
+              frontend: process.env.RES_FRONTEND,
+              data: process.env.RES_DATA,
+            };
+            const allPassed = Object.values(results).every((r) => r === 'success');
+
+            const touchedSrc = filenames.some((f) => f.startsWith('src/') && f.endsWith('.py'));
+            const touchedTests = filenames.some((f) => f.startsWith('tests/'));
+            const notes = [];
+            if (touchedSrc && !touchedTests) {
+              notes.push('💡 PR có chỉnh sửa mã nguồn trong `src/` nhưng chưa kèm cập nhật kiểm thử trong `tests/`. Reviewer lưu ý đánh giá thêm độ phủ test.');
+            }
+            if (!allPassed) {
+              notes.push('🔧 Để kiểm tra lại ngay trên máy cá nhân trước khi push, chạy: `python scripts/check_pr_rules.py --mode all` và `python -m unittest discover -s tests -v`.');
+            }
+
+            const marker = '<!-- pr-quality-gate-report -->';
+            const body = [
+              marker,
+              `## ${allPassed ? '✅ Đánh giá PR Tự động: ĐẠT CHUẨN' : '❌ Đánh giá PR Tự động: CẦN CHỈNH SỬA'}`,
+              '',
+              `**Phạm vi ảnh hưởng (${filenames.length} file):** ${areas.size ? Array.from(areas).join(', ') : 'Khác'}`,
+              '',
+              '| Hạng mục kiểm tra | Phạm vi đánh giá | Kết quả |',
+              '|---|---|---|',
+              `| **PR Hygiene & Structure** | Tiêu đề Conventional Commits, đặt tên \`snake_case\`, chặn file tạm/log/secret | ${statusIcon(results.hygiene)} |`,
+              `| **Backend & Core AI** | Ruff lint (PEP 8), tách tầng \`core/web/desktop\`, chạy toàn bộ \`unittest\` | ${statusIcon(results.backend)} |`,
+              `| **Frontend Templates** | Chuẩn HTML5, cú pháp Jinja2, khớp \`getElementById\`, không hardcode \`localhost\` | ${statusIcon(results.frontend)} |`,
+              `| **Data & AI Models** | Schema CSV, giới hạn log commit, tính toàn vẹn & duy nhất file \`.pt\` | ${statusIcon(results.data)} |`,
+              '',
+              ...(notes.length ? ['### Ghi chú cho tác giả & Reviewer', ...notes.map((n) => `- ${n}`), ''] : []),
+              `*Cập nhật tự động tại commit \`${context.sha.slice(0, 7)}\`.*`,
+            ].join('\n');
+
+            await core.summary.addRaw(body).write();
+
+            try {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner,
+                repo,
+                issue_number: prNumber,
+                per_page: 100,
+              });
+              const existing = comments.find((c) => c.body && c.body.includes(marker));
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  owner,
+                  repo,
+                  comment_id: existing.id,
+                  body,
+                });
+              } else {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: prNumber,
+                  body,
+                });
+              }
+            } catch (err) {
+              core.warning(`Không thể ghi bình luận PR (có thể do PR từ fork không có quyền write): ${err.message}`);
+            }
+
+            if (!allPassed) {
+              core.setFailed('Một hoặc nhiều hạng mục kiểm tra PR chưa đạt chuẩn.');
+            }

@@ -1,0 +1,14 @@
+[project]
+name = "VN-ALPR"
+version = "1.0.0"
+description = "Hệ thống Nhận diện Biển số xe Việt Nam & Phát hiện Vi phạm Giao thông"
+readme = "README.md"
+requires-python = ">=3.10"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+exclude = ["vendor", ".venv", "__pycache__", "logs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]

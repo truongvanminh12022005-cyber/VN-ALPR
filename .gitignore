@@ -1,0 +1,29 @@
+# Môi trường ảo Python
+.venv/
+venv/
+env/
+
+# Bytecode & cache Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Log và dữ liệu phát sinh khi chạy ứng dụng
+logs/
+*.log
+
+# File ảnh/video người dùng tải lên & kết quả xử lý tạm trên Web
+src/web/static/uploads/*
+!src/web/static/uploads/.gitkeep
+
+# Video dung lượng lớn để ngoài thư mục mẫu
+*.mp4
+*.avi
+*.mov
+
+# Cấu hình IDE & hệ điều hành
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
