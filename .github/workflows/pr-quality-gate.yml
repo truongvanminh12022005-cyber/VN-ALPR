@@ -2,10 +2,10 @@ name: VN-ALPR PR Quality Gate (Build, Test & Rule Audit)
 
 on:
   pull_request:
-    branches: [main, master]
+    branches: [main, master, develop]
     types: [opened, synchronize, reopened, edited]
   push:
-    branches: [main, master]
+    branches: [main, master, develop]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}

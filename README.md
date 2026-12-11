@@ -183,7 +183,7 @@ python -m unittest discover -s tests -v
 python scripts/check_pr_rules.py --mode all
 ```
 
-*(GitHub Actions workflow `.github/workflows/pr-quality-gate.yml` tự động chạy toàn bộ kiểm tra Backend, Frontend, Data/Models trên mỗi push hoặc Pull Request vào `main`.)*
+*(GitHub Actions workflow `.github/workflows/pr-quality-gate.yml` tự động chạy toàn bộ kiểm tra Backend, Frontend, Data/Models trên mỗi push hoặc Pull Request vào `develop` hoặc `main`.)*
 
 ### Định dạng dữ liệu CSV (phân hệ mở rộng)
 - **`data/xe_mien_phat.csv`**: `bien_so,ghi_chu`
