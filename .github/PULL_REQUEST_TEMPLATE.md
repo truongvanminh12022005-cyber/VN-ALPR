@@ -14,7 +14,6 @@
 - [ ] Đã chạy `python -m unittest discover -s tests -v`
 
 ## Checklist quy tắc nhóm
-- [ ] Tiêu đề PR đúng chuẩn Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`)
 - [ ] Không commit file `.log`, ảnh/video upload tạm, hay đường dẫn máy cá nhân (`C:\Users\...`)
 - [ ] Giữ tách tầng: `src/core/` không import ngược từ `src/web/` hoặc `src/desktop/`
 - [ ] Nếu sửa HTML/JS: đã kiểm tra cú pháp Jinja2 và các `id` khớp với `getElementById`

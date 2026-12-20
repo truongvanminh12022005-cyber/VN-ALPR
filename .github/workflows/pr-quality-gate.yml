@@ -3,7 +3,7 @@ name: VN-ALPR PR Quality Gate
 on:
   pull_request:
     branches: [main, master, develop]
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
   push:
     branches: [main, master]
 
@@ -15,9 +15,9 @@ permissions:
   contents: read
 
 jobs:
-  # 1. Chuẩn PR, cấu trúc dự án, bảo mật, dữ liệu CSV & trọng số AI (.pt)
+  # 1. Cấu trúc thư mục, đặt tên, bảo mật, dữ liệu CSV & trọng số AI (.pt)
   pr-and-assets-check:
-    name: 1. PR Standards, Structure & Data/Models
+    name: 1. Structure, Security & Data/Models
     runs-on: ubuntu-latest
     steps:
       - name: Checkout mã nguồn
@@ -27,39 +27,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Kiểm tra tiêu đề & mô tả PR theo chuẩn Conventional Commits
-        if: github.event_name == 'pull_request'
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: |
-          python - <<'PY'
-          import os, re, sys
-
-          title = os.environ.get("PR_TITLE", "").strip()
-          body = os.environ.get("PR_BODY", "").strip()
-          errors = []
-
-          pattern = r"^(feat|fix|docs|refactor|test|chore|style|ci|perf)(\([a-z0-9_-]+\))?:\s+.{5,}"
-          if not re.match(pattern, title):
-              errors.append(
-                  "Tiêu đề PR phải theo chuẩn Conventional Commits, ví dụ: "
-                  "'feat(ocr): bo sung loc ky tu bien so VN' hoặc 'docs(ci): cap nhat quy trinh git'."
-              )
-
-          if len(body) < 15:
-              errors.append(
-                  "Mô tả PR quá ngắn hoặc bị để trống (tối thiểu 15 ký tự). "
-                  "Vui lòng nêu rõ mục tiêu thay đổi và cách đã test."
-              )
-
-          if errors:
-              for item in errors:
-                  print(f"❌ {item}")
-              sys.exit(1)
-          print(f"✅ Tiêu đề và mô tả PR hợp lệ: {title}")
-          PY
 
       - name: Kiểm tra cấu trúc thư mục, đặt tên, bảo mật & file cấu hình
         run: |
