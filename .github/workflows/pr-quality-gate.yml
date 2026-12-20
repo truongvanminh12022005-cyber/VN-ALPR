@@ -17,7 +17,7 @@ permissions:
 jobs:
   # 1. Cấu trúc thư mục, đặt tên, bảo mật, dữ liệu CSV & trọng số AI (.pt)
   pr-and-assets-check:
-    name: 1. Structure, Security & Data/Models
+    name: Structure, Security & Data/Models
     runs-on: ubuntu-latest
     steps:
       - name: Checkout mã nguồn
@@ -38,7 +38,7 @@ jobs:
 
   # 2. Backend, Core AI (OpenCV / PyTorch / YOLO), Ruff Lint & Unit Tests
   backend-core-test:
-    name: 2. Backend, Core AI & Unit Tests
+    name: Backend, Core AI & Unit Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout mã nguồn
@@ -81,7 +81,7 @@ jobs:
 
   # 3. Frontend Web (HTML5, cú pháp Jinja2, khớp DOM ID & quy tắc fetch JS)
   frontend-ui-check:
-    name: 3. Frontend Templates & JS Rules
+    name: Frontend Templates & JS Rules
     runs-on: ubuntu-latest
     steps:
       - name: Checkout mã nguồn

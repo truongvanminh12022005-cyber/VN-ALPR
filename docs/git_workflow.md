@@ -123,7 +123,7 @@ Trên GitHub:
    - Đã chạy `python -m unittest discover -s tests -v` (20/20 passed).
    - Đã chạy `python scripts/check_pr_rules.py --mode all` (đạt chuẩn).
    ```
-4. Chờ 3 job CI (`1. Structure, Security & Data/Models`, `2. Backend, Core AI & Unit Tests`, `3. Frontend Templates & JS Rules`) báo xanh ✅ và có ít nhất **1 thành viên review duyệt (Approve)**.
+4. Chờ 3 job CI (`Structure, Security & Data/Models`, `Backend, Core AI & Unit Tests`, `Frontend Templates & JS Rules`) báo xanh ✅ và có ít nhất **1 thành viên review duyệt (Approve)**.
 
 ### Bước 7 — Merge vào `develop` và dọn nhánh
 - Chọn **Squash and merge** để mỗi tính năng gọn thành 1 commit sạch trên `develop`.
@@ -176,8 +176,8 @@ Vào **Repository Settings → Branches → Add branch protection rule** áp d�
   - `main`: tối thiểu **1–2 approvals** (ưu tiên trưởng nhóm duyệt).
   - `develop`: tối thiểu **1 approval** từ thành viên khác.
 - [x] **Require status checks to pass before merging** — chọn đủ 3 job bắt buộc:
-  - `1. Structure, Security & Data/Models`
-  - `2. Backend, Core AI & Unit Tests`
-  - `3. Frontend Templates & JS Rules`
+  - `Structure, Security & Data/Models`
+  - `Backend, Core AI & Unit Tests`
+  - `Frontend Templates & JS Rules`
 - [x] **Require conversation resolution before merging** (giải quyết hết comment review trước khi merge).
 - [x] **Do not allow bypassing the above settings** (với `main`) và **không cho phép force push / xóa nhánh**.
