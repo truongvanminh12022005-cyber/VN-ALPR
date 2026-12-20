@@ -27,13 +27,13 @@ class TestPRQualityRules(unittest.TestCase):
         parsed = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))
         self.assertIsInstance(parsed, dict)
         self.assertIn("jobs", parsed)
-        for job_name in (
-            "pr-hygiene",
-            "backend-check",
-            "frontend-check",
-            "data-and-models-check",
-            "pr-review-summary",
-        ):
+        expected_jobs = (
+            "pr-and-assets-check",
+            "backend-core-test",
+            "frontend-ui-check",
+        )
+        self.assertEqual(len(parsed["jobs"]), len(expected_jobs))
+        for job_name in expected_jobs:
             self.assertIn(job_name, parsed["jobs"])
 
     def test_catches_structure_naming_and_security_violations(self) -> None:
