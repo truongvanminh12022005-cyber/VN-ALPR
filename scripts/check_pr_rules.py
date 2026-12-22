@@ -16,7 +16,9 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-IGNORED_DIRS = {".git", ".venv", "venv", "env", "__pycache__", "vendor", "logs", ".github"}
+IGNORED_DIRS = {
+    ".git", ".venv", "venv", "env", "__pycache__", "vendor", "logs", ".github", "benchmark"
+}
 SNAKE_CASE_PY_RE = re.compile(r"^[a-z][a-z0-9_]*\.py$|^__init__\.py$")
 PERSONAL_PATH_RE = re.compile(r"""(?:[A-Za-z]:\\Users\\|/Users/|/home/)[^\s"'`]+""")
 SECRET_ASSIGN_RE = re.compile(

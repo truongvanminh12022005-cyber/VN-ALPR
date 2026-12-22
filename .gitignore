@@ -27,3 +27,6 @@ src/web/static/uploads/*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Bộ benchmark (ảnh, nhãn, kết quả) lưu ngoài Git, xem docs/data_guidelines.md
+data/benchmark/
