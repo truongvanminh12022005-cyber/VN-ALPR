@@ -127,7 +127,7 @@ Lệnh này báo lỗi sai cột, sai giá trị, thiếu ảnh, lệch số khu
 Biển số và khuôn mặt có thể dùng để nhận ra một người, nên bộ dữ liệu được xử lý theo **Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15** (xem mục 5.3 trong [báo cáo đề tài](bao_cao_tim_hieu_de_tai_VN_ALPR.md)).
 
 - **Không commit** `data/benchmark/` lên Git, gồm cả `ground_truth.csv` và `predictions.csv`: repo đang công khai và hai file này chứa biển số thật.
-- Nén `images/`, `labels/`, `ground_truth.csv`, `sources.csv` thành `benchmark_v2.zip`, tải lên thư mục Drive **chỉ chia sẻ cho thành viên nhóm** (không bật "bất kỳ ai có đường liên kết"). Sửa nhãn thì tăng phiên bản `v3`, `v4`, không ghi đè.
+- Nén `images/`, `labels/`, `ground_truth.csv`, `sources.csv` thành `benchmark_v2.zip` (có thể chia thành nhiều file `benchmark_v2_phanXX_tren_YY.zip`), tải lên thư mục Drive **chỉ chia sẻ cho thành viên nhóm** (không bật "bất kỳ ai có đường liên kết"). Sửa nhãn thì tăng phiên bản `v3`, `v4`, không ghi đè.
 - Ghi phiên bản benchmark cạnh mọi số đo được công bố. Khi cần quản lý nhiều phiên bản có thể chuyển sang DVC với cùng cấu trúc thư mục.
 - Ảnh gốc chưa làm mờ chỉ người thu thập giữ và xóa sau khi kiểm tra xong. Xóa bộ dữ liệu khi đề tài kết thúc và không còn cần dùng.
 
@@ -135,7 +135,7 @@ Biển số và khuôn mặt có thể dùng để nhận ra một người, nê
 
 ## 7. Chạy đánh giá Baseline
 
-Tải `benchmark_v2.zip`, giải nén vào `data/benchmark/`, rồi chạy:
+Tải mọi file `benchmark_v2*.zip`, giải nén tất cả vào `data/benchmark/`, rồi chạy:
 
 ```powershell
 python scripts/evaluate_alpr.py

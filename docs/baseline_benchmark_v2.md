@@ -73,7 +73,7 @@ Cách này không cứu được `V`, `X`, `Y`, `Z`: số thứ tự của chún
 
 ## 4. Chạy lại
 
-Tải `benchmark_v2.zip` từ Drive của nhóm, giải nén vào `data/benchmark/`, rồi chạy:
+Tải cả 12 file `benchmark_v2_phanXX_tren_12.zip` từ Drive của nhóm, giải nén tất cả vào `data/benchmark/`, rồi chạy:
 
 ```powershell
 python scripts/evaluate_alpr.py
