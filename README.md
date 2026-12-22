@@ -179,7 +179,7 @@ VN-ALPR/
 │
 ├── docs/                                # Tài liệu kỹ thuật & hướng dẫn
 │   ├── bao_cao_tim_hieu_de_tai_VN_ALPR.md  # Báo cáo tổng kết nghiên cứu đề tài hoàn thiện
-│   ├── baseline_benchmark_v1.md         # Kết quả Baseline trên benchmark v1 & nhận xét lỗi
+│   ├── baseline_benchmark_v2.md         # Kết quả Baseline trên benchmark v2 & nhận xét lỗi
 │   ├── data_guidelines.md               # Gán nhãn, chia tập chống rò rỉ & chạy đánh giá Baseline
 │   ├── quick_start.md                   # Hướng dẫn chạy nhanh trong 2 phút
 │   └── web_guide.md                     # Tài liệu cấu hình & REST API phân hệ Web
