@@ -9,6 +9,7 @@ Tài liệu quy định cách thu thập, gán nhãn và lưu **bộ kiểm th�
 ```text
 data/benchmark/              # Bị .gitignore, lưu trên Google Drive của nhóm
 ├── ground_truth.csv         # Mỗi dòng là một biển số
+├── sources.csv              # Nguồn và giấy phép của từng ảnh lấy từ bộ công khai
 ├── images/bm_0001.jpg       # Ảnh đã làm mờ khuôn mặt
 ├── labels/bm_0001.txt       # Khung biển số, định dạng YOLO
 └── results/                 # Script sinh ra: baseline.md, predictions.csv
@@ -20,7 +21,9 @@ data/benchmark/              # Bị .gitignore, lưu trên Google Drive của nh
 
 ## 2. Thu thập ảnh
 
-**Nguồn ảnh:** ưu tiên ảnh nhóm tự chụp. Không rõ `lp_detector.pt` và `ocr_characters.pt` đã được huấn luyện trên bộ dữ liệu nào, nên ảnh lấy từ các bộ công khai (Roboflow, Kaggle, GitHub) có thể đã nằm trong tập huấn luyện và làm điểm cao giả. Nếu buộc phải dùng, ghi lại nguồn và giấy phép, đồng thời báo cáo riêng phần đó.
+**Nguồn ảnh:** ưu tiên ảnh nhóm tự chụp. Không rõ `lp_detector.pt` và `ocr_characters.pt` đã được huấn luyện trên bộ dữ liệu nào, nên ảnh lấy từ các bộ công khai (Roboflow, Kaggle, GitHub) có thể đã nằm trong tập huấn luyện và làm điểm cao giả. Nếu buộc phải dùng, ghi lại nguồn và giấy phép vào `sources.csv`, đồng thời báo cáo riêng phần đó.
+
+**Hiện trạng v1:** 196 ảnh, 237 biển, toàn bộ lấy từ một bộ Kaggle; còn thiếu ảnh ban đêm và ảnh mờ. Chi tiết và kết quả đo: [baseline_benchmark_v1.md](baseline_benchmark_v1.md).
 
 **Chỉ tiêu tối thiểu cho 150–200 ảnh** (một ảnh được tính vào nhiều hàng):
 
@@ -124,7 +127,7 @@ Lệnh này báo lỗi sai cột, sai giá trị, thiếu ảnh, lệch số khu
 Biển số và khuôn mặt có thể dùng để nhận ra một người, nên bộ dữ liệu được xử lý theo **Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15** (xem mục 5.3 trong [báo cáo đề tài](bao_cao_tim_hieu_de_tai_VN_ALPR.md)).
 
 - **Không commit** `data/benchmark/` lên Git, gồm cả `ground_truth.csv` và `predictions.csv`: repo đang công khai và hai file này chứa biển số thật.
-- Nén `images/`, `labels/`, `ground_truth.csv` thành `benchmark_v1.zip`, tải lên thư mục Drive **chỉ chia sẻ cho thành viên nhóm** (không bật "bất kỳ ai có đường liên kết"). Sửa nhãn thì tăng phiên bản `v2`, `v3`, không ghi đè.
+- Nén `images/`, `labels/`, `ground_truth.csv`, `sources.csv` thành `benchmark_v1.zip`, tải lên thư mục Drive **chỉ chia sẻ cho thành viên nhóm** (không bật "bất kỳ ai có đường liên kết"). Sửa nhãn thì tăng phiên bản `v2`, `v3`, không ghi đè.
 - Ghi phiên bản benchmark cạnh mọi số đo được công bố. Khi cần quản lý nhiều phiên bản có thể chuyển sang DVC với cùng cấu trúc thư mục.
 - Ảnh gốc chưa làm mờ chỉ người thu thập giữ và xóa sau khi kiểm tra xong. Xóa bộ dữ liệu khi đề tài kết thúc và không còn cần dùng.
 
