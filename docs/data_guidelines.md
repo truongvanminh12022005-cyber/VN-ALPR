@@ -23,7 +23,7 @@ data/benchmark/              # Bị .gitignore, lưu trên Google Drive của nh
 
 **Nguồn ảnh:** ưu tiên ảnh nhóm tự chụp. Không rõ `lp_detector.pt` và `ocr_characters.pt` đã được huấn luyện trên bộ dữ liệu nào, nên ảnh lấy từ các bộ công khai (Roboflow, Kaggle, GitHub) có thể đã nằm trong tập huấn luyện và làm điểm cao giả. Nếu buộc phải dùng, ghi lại nguồn và giấy phép vào `sources.csv`, đồng thời báo cáo riêng phần đó.
 
-**Hiện trạng v2:** 200 ảnh, 249 biển (179 ảnh từ Kaggle, 21 ảnh đêm từ Wikimedia Commons), đạt đủ chỉ tiêu dưới đây. Chi tiết và kết quả đo: [baseline_benchmark_v2.md](baseline_benchmark_v2.md).
+**Hiện trạng v2:** 199 ảnh, 248 biển (178 ảnh từ Kaggle, 21 ảnh đêm từ Wikimedia Commons), đạt các chỉ tiêu dưới đây, trừ biển mờ còn thiếu 1. Chi tiết và kết quả đo: [baseline_benchmark_v2.md](baseline_benchmark_v2.md).
 
 **Chỉ tiêu tối thiểu cho 150–200 ảnh** (một ảnh được tính vào nhiều hàng):
 
