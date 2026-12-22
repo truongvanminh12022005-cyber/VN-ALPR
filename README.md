@@ -172,16 +172,21 @@ VN-ALPR/
 │   └── yolov5s.pt                       # [Mở rộng] YOLOv5s phát hiện vật thể ngữ cảnh
 │
 ├── data/                                # Dữ liệu mẫu & dữ liệu vận hành
-│   ├── samples/                         # Ảnh biển số VN mẫu cho demo & kiểm thử
+│   ├── samples/                         # Ảnh biển số VN mẫu kèm nhãn ví dụ (ground_truth.csv, labels/)
+│   ├── benchmark/                       # Bộ benchmark tải từ Drive (không commit lên Git)
 │   ├── xe_mien_phat.csv                 # Danh sách biển số xe ưu tiên/miễn phạt (bien_so,ghi_chu)
 │   └── lich_su_vi_pham.csv              # Nhật ký nhận diện & vi phạm
 │
 ├── docs/                                # Tài liệu kỹ thuật & hướng dẫn
 │   ├── bao_cao_tim_hieu_de_tai_VN_ALPR.md  # Báo cáo tổng kết nghiên cứu đề tài hoàn thiện
+│   ├── baseline_benchmark_v2.md         # Kết quả Baseline trên benchmark v2 & nhận xét lỗi
+│   ├── data_guidelines.md               # Gán nhãn, chia tập chống rò rỉ & chạy đánh giá Baseline
 │   ├── quick_start.md                   # Hướng dẫn chạy nhanh trong 2 phút
 │   └── web_guide.md                     # Tài liệu cấu hình & REST API phân hệ Web
 ├── scripts/
-│   └── check_pr_rules.py                # Kiểm tra tự động chuẩn PR (structure/backend/frontend/data)
+│   ├── check_pr_rules.py                # Kiểm tra tự động chuẩn PR (structure/backend/frontend/data)
+│   ├── prepare_benchmark.py             # Lọc ảnh trùng, làm mờ khuôn mặt, xóa EXIF cho benchmark
+│   └── evaluate_alpr.py                 # Đo Detection Recall, CER, Exact Match, FPS theo điều kiện
 ├── tests/                               # Bộ kiểm thử tự động (20 test case unittest)
 └── vendor/
     └── yolov5/                          # Mã nguồn YOLOv5 nội bộ phục vụ chạy offline

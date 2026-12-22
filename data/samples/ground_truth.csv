@@ -1,0 +1,6 @@
+filename,plate_text,vehicle_type,lines,lighting,difficulty
+sample_car_plate.jpg,63E-000.06,oto,2,ngay,thuong
+sample_multi_vehicles.jpg,59-P1 547.02,xemay,2,ngay,xa
+sample_multi_vehicles.jpg,50E-068.59,oto,2,ngay,xa
+sample_multi_vehicles.jpg,51G-486.60,oto,2,ngay,thuong
+sample_red_light.jpg,66-FL 5458,xemay,2,ngay,nghieng|xa
