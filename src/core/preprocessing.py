@@ -5,6 +5,8 @@ import math
 import cv2
 import numpy as np
 
+from src.config import DETECTION_CONFIG
+
 _SHARPEN_KERNEL = np.array(
     [
         [-1, -1, -1],
@@ -13,6 +15,101 @@ _SHARPEN_KERNEL = np.array(
     ],
     dtype=np.float32,
 )
+
+
+def is_blurry_frame(
+    frame: np.ndarray,
+    threshold: float = DETECTION_CONFIG["blur_laplacian_threshold"],
+) -> bool:
+    """Đánh giá khung hình có bị mờ hay không bằng phương sai Laplacian.
+
+    Trả về `True` nếu phương sai Laplacian < `threshold` (ảnh mờ), ngược lại `False`.
+    Lưu ý: giá trị `threshold` mặc định cần được hiệu chỉnh theo dữ liệu camera và độ phân giải.
+    """
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
+        raise ValueError("Ngưỡng đánh giá độ mờ phải là số thực hữu hạn.")
+    if not math.isfinite(threshold):
+        raise ValueError("Ngưỡng đánh giá độ mờ phải là số thực hữu hạn.")
+    if frame is None or not isinstance(frame, np.ndarray) or frame.size == 0:
+        raise ValueError("Khung hình đầu vào không hợp lệ (None, rỗng hoặc sai kiểu).")
+    if frame.ndim not in (2, 3):
+        raise ValueError("Khung hình đầu vào phải có 2 chiều (grayscale) hoặc 3 chiều (ảnh màu).")
+    if frame.ndim == 3 and frame.shape[2] not in (1, 3, 4):
+        raise ValueError("Ảnh màu đầu vào phải có 1, 3 (BGR) hoặc 4 (BGRA) kênh.")
+    if frame.dtype.kind not in ("u", "i", "f"):
+        raise ValueError("Kiểu dữ liệu pixel của khung hình không hợp lệ.")
+
+    if frame.ndim == 2:
+        gray = frame
+    elif frame.shape[2] == 1:
+        gray = frame[:, :, 0]
+    else:
+        color_code = cv2.COLOR_BGRA2GRAY if frame.shape[2] == 4 else cv2.COLOR_BGR2GRAY
+        src = (
+            frame
+            if frame.dtype in (np.uint8, np.uint16, np.float32)
+            else frame.astype(np.float32)
+        )
+        gray = cv2.cvtColor(src, color_code)
+
+    if gray.dtype not in (np.uint8, np.uint16, np.int16, np.float32, np.float64):
+        gray = gray.astype(np.float64)
+
+    laplacian_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    return laplacian_var < threshold
+
+
+def pad_bbox(
+    x1: int | float,
+    y1: int | float,
+    x2: int | float,
+    y2: int | float,
+    img_width: int,
+    img_height: int,
+    padding_ratio: float = DETECTION_CONFIG["roi_padding_ratio"],
+) -> tuple[int, int, int, int]:
+    """Mở rộng bounding box theo tỷ lệ padding mỗi phía và giới hạn trong biên ảnh.
+
+    Khuyến nghị cấu hình `padding_ratio` trong khoảng 0.05–0.10 (5%–10%).
+    """
+    if img_width <= 0 or img_height <= 0:
+        raise ValueError("Kích thước ảnh phải lớn hơn 0.")
+    if isinstance(padding_ratio, bool) or not isinstance(padding_ratio, (int, float)):
+        raise ValueError("padding_ratio phải là số thực hữu hạn trong khoảng [0.0, 0.5].")
+    if not math.isfinite(padding_ratio) or not (0.0 <= padding_ratio <= 0.5):
+        raise ValueError("padding_ratio phải nằm trong khoảng [0.0, 0.5].")
+    if x2 <= x1 or y2 <= y1:
+        raise ValueError("Bounding box không hợp lệ (cần x2 > x1 và y2 > y1).")
+
+    # Dùng floor/ceil để tránh làm tròn về 0 với ROI nhỏ khi nhân tỷ lệ padding
+    pad_x = (x2 - x1) * padding_ratio
+    pad_y = (y2 - y1) * padding_ratio
+    px1 = min(img_width, max(0, math.floor(x1 - pad_x)))
+    py1 = min(img_height, max(0, math.floor(y1 - pad_y)))
+    px2 = min(img_width, max(0, math.ceil(x2 + pad_x)))
+    py2 = min(img_height, max(0, math.ceil(y2 + pad_y)))
+    return px1, py1, px2, py2
+
+
+def crop_plate_roi(
+    frame: np.ndarray,
+    x1: int | float,
+    y1: int | float,
+    x2: int | float,
+    y2: int | float,
+    padding_ratio: float = DETECTION_CONFIG["roi_padding_ratio"],
+) -> np.ndarray:
+    """Cắt vùng ROI biển số có thêm lề padding an toàn và trả về bản sao không sửa ảnh gốc."""
+    if frame is None or not isinstance(frame, np.ndarray) or frame.size == 0:
+        raise ValueError("Khung hình đầu vào không hợp lệ (None, rỗng hoặc sai kiểu).")
+    if frame.ndim not in (2, 3):
+        raise ValueError("Khung hình đầu vào phải có 2 hoặc 3 chiều.")
+
+    img_height, img_width = frame.shape[:2]
+    px1, py1, px2, py2 = pad_bbox(x1, y1, x2, y2, img_width, img_height, padding_ratio)
+    if px2 <= px1 or py2 <= py1:
+        raise ValueError("Vùng ROI sau khi giới hạn biên ảnh bị rỗng.")
+    return frame[py1:py2, px1:px2].copy()
 
 
 def enhance_plate_image(img: np.ndarray) -> np.ndarray:
@@ -70,28 +167,21 @@ def compute_skew(src_img: np.ndarray, center_threshold: int = 0) -> float:
     if lines is None or len(lines) == 0:
         return 0.0
 
+    # Chuẩn hóa về (N, 4) để tương thích cả OpenCV 4.x (N, 1, 4) và OpenCV 5.x (N, 4)
+    segments = np.asarray(lines).reshape(-1, 4)
     min_line_y = float("inf")
     min_line_pos = 0
-    for idx, line in enumerate(lines):
-        for _x1, y1, _x2, y2 in line:
-            center_y = (y1 + y2) / 2.0
-            if center_threshold == 1 and center_y < 7:
-                continue
-            if center_y < min_line_y:
-                min_line_y = center_y
-                min_line_pos = idx
+    for idx, (_x1, y1, _x2, y2) in enumerate(segments):
+        center_y = (y1 + y2) / 2.0
+        if center_threshold == 1 and center_y < 7:
+            continue
+        if center_y < min_line_y:
+            min_line_y = center_y
+            min_line_pos = idx
 
-    angle_sum_deg = 0.0
-    valid_count = 0
-    for x1, y1, x2, y2 in lines[min_line_pos]:
-        angle_deg = math.degrees(math.atan2(y2 - y1, x2 - x1))
-        if abs(angle_deg) <= 30.0:
-            angle_sum_deg += angle_deg
-            valid_count += 1
-
-    if valid_count == 0:
-        return 0.0
-    return angle_sum_deg / valid_count
+    x1, y1, x2, y2 = segments[min_line_pos]
+    angle_deg = math.degrees(math.atan2(y2 - y1, x2 - x1))
+    return angle_deg if abs(angle_deg) <= 30.0 else 0.0
 
 
 def deskew(

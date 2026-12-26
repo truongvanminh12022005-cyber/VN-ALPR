@@ -35,6 +35,12 @@ DETECTION_CONFIG = {
     "web_ocr_conf": 0.50,
     "clarity_threshold": 0.70,
     "two_line_aspect_threshold": 0.45,
+    # Ảnh mẫu sắc nét: lap_var ~983-1578; mờ k=9: ~14-25 -> mặc định 100.0 (điều chỉnh theo camera)
+    "blur_laplacian_threshold": 100.0,
+    # Tỷ lệ padding mỗi phía của ROI biển số (mặc định 5%, khuyến nghị 0.05-0.10)
+    "roi_padding_ratio": 0.05,
+    # Ký tự liền kề trên ảnh mẫu cách nhau >= 25.6 px; mặc định 2.0 px chỉ gộp tâm trùng/nhiễu nhỏ
+    "char_nms_center_tolerance": 2.0,
 }
 
 VIDEO_CONFIG = {

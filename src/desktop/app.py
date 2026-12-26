@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image, ImageTk
 
 from src.config import DETECTION_CONFIG
+from src.core.preprocessing import crop_plate_roi
 from src.core.recognizer import PlateRecognizer
 
 logger = logging.getLogger(__name__)
@@ -147,10 +148,14 @@ class SimpleLPRApp:
             return
 
         top_plate = plates[0]
-        crop_img = frame[
-            top_plate["ymin"] : top_plate["ymax"],
-            top_plate["xmin"] : top_plate["xmax"],
-        ]
+        crop_img = crop_plate_roi(
+            frame,
+            top_plate["xmin"],
+            top_plate["ymin"],
+            top_plate["xmax"],
+            top_plate["ymax"],
+            padding_ratio=DETECTION_CONFIG["roi_padding_ratio"],
+        )
         plate_text, _ = self.recognizer.read_plate_text(
             crop_img,
             conf_threshold=DETECTION_CONFIG["desktop_ocr_conf"],

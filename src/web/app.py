@@ -31,6 +31,7 @@ from src.config import (
     UPLOAD_DIR,
     VIOLATION_HISTORY_CSV,
 )
+from src.core.preprocessing import crop_plate_roi
 from src.core.recognizer import PlateRecognizer
 from src.core.violation import (
     append_history_record,
@@ -345,7 +346,14 @@ def create_app(
                     )
                     if plates:
                         top = plates[0]
-                        crop = frame[top["ymin"] : top["ymax"], top["xmin"] : top["xmax"]]
+                        crop = crop_plate_roi(
+                            frame,
+                            top["xmin"],
+                            top["ymin"],
+                            top["xmax"],
+                            top["ymax"],
+                            padding_ratio=DETECTION_CONFIG["roi_padding_ratio"],
+                        )
                         ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
                         safe_plate = secure_filename(str(plate)) or "plate"
                         crop_name = f"manual_{safe_plate}_{ts}.jpg"

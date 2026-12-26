@@ -1,5 +1,6 @@
 """Các hàm thuần xử lý chuỗi ký tự, sắp xếp dòng và phân loại biển số xe Việt Nam."""
 
+import math
 import re
 
 from src.config import DETECTION_CONFIG, VALID_PLATE_CHARS
@@ -18,16 +19,48 @@ def normalize_plate(plate_text: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", plate_text.upper())
 
 
+def character_level_nms(
+    detections: list[dict],
+    center_tolerance: float = DETECTION_CONFIG["char_nms_center_tolerance"],
+) -> list[dict]:
+    """Loại bỏ các detection ký tự trùng tâm `(cx, cy)`, chỉ giữ lại `conf` cao nhất.
+
+    Nhận danh sách dict theo định dạng dự án (`char`, `cx`, `cy`, `conf`) và giữ nguyên mọi
+    khóa bổ sung (ví dụ `bbox`) của detection được chọn. Không sử dụng IoU.
+    """
+    if isinstance(center_tolerance, bool) or not isinstance(center_tolerance, (int, float)):
+        raise ValueError("center_tolerance phải là số thực hữu hạn >= 0.")
+    if not math.isfinite(center_tolerance) or center_tolerance < 0:
+        raise ValueError("center_tolerance phải lớn hơn hoặc bằng 0.")
+    if not detections:
+        return []
+
+    kept: list[dict] = []
+    # Duyệt giảm dần theo confidence để luôn giữ detection tốt nhất và tránh nối chuỗi sai
+    for det in sorted(detections, key=lambda item: float(item["conf"]), reverse=True):
+        cx = float(det["cx"])
+        cy = float(det["cy"])
+        is_duplicate = any(
+            math.hypot(cx - float(existing["cx"]), cy - float(existing["cy"])) <= center_tolerance
+            for existing in kept
+        )
+        if not is_duplicate:
+            kept.append(det)
+    return kept
+
+
 def sort_plate_characters(
     chars: list[dict],
     height: int,
     width: int,
     aspect_threshold: float = DETECTION_CONFIG["two_line_aspect_threshold"],
     filter_valid_vn: bool = True,
+    center_tolerance: float = DETECTION_CONFIG["char_nms_center_tolerance"],
 ) -> tuple[str, float]:
     """Sắp xếp danh sách ký tự OCR thành chuỗi biển số 1 dòng hoặc 2 dòng.
 
     Mỗi phần tử trong `chars` có dạng: `{'char': str, 'cx': float, 'cy': float, 'conf': float}`.
+    Áp dụng Character-level NMS theo tâm `(cx, cy)` trước khi tính độ tin cậy và ghép chuỗi.
     Trả về `(chuoi_bien_so, do_tin_cay_trung_binh)`.
     """
     valid_chars = [
@@ -38,6 +71,8 @@ def sort_plate_characters(
     if not valid_chars:
         return "", 0.0
 
+    # Khử trùng lặp sau khi lọc ký tự VN hợp lệ để nhãn lỗi (vd 'O') không át ký tự đúng (vd '0')
+    valid_chars = character_level_nms(valid_chars, center_tolerance=center_tolerance)
     avg_conf = sum(float(item["conf"]) for item in valid_chars) / len(valid_chars)
     is_two_line = width > 0 and (height / width) > aspect_threshold
 

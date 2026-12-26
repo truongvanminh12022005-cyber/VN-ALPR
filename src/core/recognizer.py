@@ -1,3 +1,4 @@
+
 """Nạp mô hình AI (YOLOv5 phát hiện biển số & YOLOv8 OCR) và thực hiện suy luận."""
 
 import contextlib
@@ -25,7 +26,7 @@ from src.config import (
     VENDOR_YOLOV5_DIR,
 )
 from src.core.plate_utils import sort_plate_characters
-from src.core.preprocessing import enhance_plate_image
+from src.core.preprocessing import deskew, enhance_plate_image
 
 logger = logging.getLogger(__name__)
 
@@ -155,12 +156,19 @@ class PlateRecognizer:
         conf_threshold: float = DETECTION_CONFIG["web_ocr_conf"],
         preprocess: bool = False,
         aspect_threshold: float = DETECTION_CONFIG["two_line_aspect_threshold"],
+        use_deskew: bool = False,
     ) -> tuple[str, float]:
-        """Nhận dạng và sắp xếp chuỗi ký tự từ ảnh cắt vùng biển số."""
+        """Nhận dạng và sắp xếp chuỗi ký tự từ ảnh cắt vùng biển số.
+
+        Hỗ trợ tùy chọn `use_deskew` để xoay chỉnh độ nghiêng trước bước tăng cường/OCR và
+        tự động áp dụng Character-level NMS trong `sort_plate_characters()`.
+        """
         if crop_img is None or crop_img.size == 0:
             return "", 0.0
 
-        ocr_input = enhance_plate_image(crop_img) if preprocess else crop_img
+        ocr_input = deskew(crop_img) if use_deskew else crop_img
+        if preprocess:
+            ocr_input = enhance_plate_image(ocr_input)
         results = self.model_ocr(ocr_input, verbose=False, conf=conf_threshold)
 
         chars: list[dict] = []
