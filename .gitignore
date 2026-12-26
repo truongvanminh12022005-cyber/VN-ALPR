@@ -12,6 +12,10 @@ __pycache__/
 # Log và dữ liệu phát sinh khi chạy ứng dụng
 logs/
 *.log
+*.db
+*.sqlite
+*.sqlite3
+.env
 
 # File ảnh/video người dùng tải lên & kết quả xử lý tạm trên Web
 src/web/static/uploads/*
