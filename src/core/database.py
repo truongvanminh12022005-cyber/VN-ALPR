@@ -16,6 +16,7 @@ from pathlib import Path
 from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text, create_engine, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.pool import NullPool, StaticPool
 
 from src.config import DEFAULT_DATABASE_URL, EXEMPT_VEHICLES_CSV, VIOLATION_HISTORY_CSV
 from src.core.plate_utils import normalize_plate
@@ -146,14 +147,14 @@ def create_db_engine(database_url: str | None = None) -> Engine:
     """Khởi tạo SQLAlchemy 2.0 Engine tương thích cả SQLite lẫn PostgreSQL."""
     resolved = resolve_database_url(database_url)
     _ensure_sqlite_parent_dir(resolved)
-    connect_args: dict[str, object] = {}
+    engine_kwargs: dict[str, object] = {"pool_pre_ping": True}
     if resolved.startswith("sqlite"):
-        connect_args["check_same_thread"] = False
-    return create_engine(
-        resolved,
-        connect_args=connect_args,
-        pool_pre_ping=True,
-    )
+        engine_kwargs["connect_args"] = {"check_same_thread": False}
+        if ":memory:" in resolved:
+            engine_kwargs["poolclass"] = StaticPool
+        else:
+            engine_kwargs["poolclass"] = NullPool
+    return create_engine(resolved, **engine_kwargs)
 
 
 def _parse_timestamp(value: str | None) -> datetime.datetime:
