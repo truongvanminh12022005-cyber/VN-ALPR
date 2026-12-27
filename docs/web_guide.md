@@ -42,15 +42,19 @@ VIDEO_CONFIG = {
 | `GET` | `/api/get_latest` | Trả về JSON biển số và trạng thái mới nhất từ camera realtime |
 | `GET` | `/api/status` | Alias trạng thái realtime cho trang `/realtime` |
 | `GET` | `/api/get_history` | Trả về 10 bản ghi lịch sử gần nhất (mới nhất lên đầu) |
-| `POST` | `/api/detect_image` | Tải ảnh lên, trả về JSON biển số, loại xe, độ rõ, vi phạm và URL ảnh |
+| `POST` | `/api/detect_image` | Tải ảnh lên, xử lý toàn bộ biển số trong khung hình, trả về danh sách `plates`, `total_plates`, `needs_review` và ảnh kết quả |
 | `POST` | `/api/process_video` | Tải video lên, trả về danh sách biển số đã khử trùng lặp và URL metadata overlay |
-| `POST` | `/api/save_detection` | Lưu thủ công một kết quả nhận diện vào `data/lich_su_vi_pham.csv` |
+| `POST` | `/api/save_detection` | Lưu thủ công một kết quả nhận diện vào CSDL (`detection_history`) |
 | `POST` | `/api/manual_capture` | Chụp và ghi nhận biển số hiện tại từ camera khi nhấn phím `Space` |
 | `POST` | `/api/manual_open` | API mô phỏng tín hiệu mở cổng/barie khẩn cấp |
+| `GET` | `/api/review_queue` | Lấy danh sách các ca tin cậy thấp đang chờ duyệt thủ công (`status=pending\|approved\|all`, `limit`) |
+| `POST` | `/api/review_queue/<id>/approve` | Xác nhận & cập nhật chuỗi biển số chuẩn (`{"plate": "...", "note": "..."}`) và đóng cờ `needs_review` |
+| `GET` | `/export_excel` | Xuất toàn bộ bảng `detection_history` ra file Excel (`.xlsx`) |
+| `GET` | `/export_csv` | Xuất toàn bộ bảng `detection_history` ra file CSV tương thích 5 cột chuẩn |
 
 ## 4. Lưu trữ dữ liệu & nhật ký
 
-- Danh sách xe ưu tiên / miễn phạt: `data/xe_mien_phat.csv` (`bien_so,ghi_chu`).
-- Lịch sử nhận diện & vi phạm: `data/lich_su_vi_pham.csv` (`ThoiGian,BienSo,HanhDong,DoiTuong,GhiChu`).
+- Tầng CSDL SQLAlchemy 2.0 (`src/core/database.py`): mặc định dùng SQLite tại `data/vn_alpr.db`, đổi sang PostgreSQL qua biến môi trường `DATABASE_URL` với 2 bảng `detection_history` và `exempt_vehicles`.
+- Dữ liệu mẫu & tương thích CSV: `data/xe_mien_phat.csv` (`bien_so,ghi_chu`) và `data/lich_su_vi_pham.csv` (`ThoiGian,BienSo,HanhDong,DoiTuong,GhiChu`).
 - File tải lên và ảnh cắt tạm thời: `src/web/static/uploads/` (đã được cấu hình bỏ qua trong `.gitignore`).
 - File log hệ thống: `logs/app.log`.
