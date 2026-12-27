@@ -2,7 +2,7 @@
 
 Dự án môn **Trí tuệ nhân tạo** — Lĩnh vực **Xử lý ảnh & Thị giác máy tính (Computer Vision / Deep Learning)**.
 
-**VN-ALPR** là hệ thống **nhận diện biển số xe Việt Nam tự động (ALPR/ANPR)** vận hành **offline**, tập trung giải quyết chính xác cả biển số 1 dòng và 2 dòng (ô tô, xe máy) từ ảnh tĩnh, video và luồng camera trực tiếp; trên nền lõi nhận diện đó tích hợp các phân hệ nghiệp vụ giao thông/quản lý phương tiện (xe ưu tiên/miễn phạt, cảnh báo vi phạm, duyệt ca tin cậy thấp, thống kê và xuất báo cáo).
+**VN-ALPR** là **hệ thống Web (chạy trên trình duyệt)** nhận diện biển số xe Việt Nam tự động (ALPR/ANPR) với lõi AI vận hành **offline**, tập trung giải quyết chính xác cả biển số 1 dòng và 2 dòng (ô tô, xe máy) từ ảnh tĩnh, video và luồng camera trực tiếp; trên nền lõi nhận diện đó tích hợp các phân hệ nghiệp vụ giao thông/quản lý phương tiện (xe ưu tiên/miễn phạt, cảnh báo vi phạm, duyệt ca tin cậy thấp, thống kê và xuất báo cáo).
 
 > Tài liệu nghiên cứu chuyên sâu về quy chuẩn biển số, cơ sở khoa học, dữ liệu và bảo vệ dữ liệu cá nhân xem tại [docs/bao_cao_tim_hieu_de_tai_VN_ALPR.md](docs/bao_cao_tim_hieu_de_tai_VN_ALPR.md).
 
@@ -29,20 +29,20 @@ Theo **Thông tư 79/2024/TT-BCA** (hiệu lực 01/01/2025), **QCVN 08:2024/BCA
 
 | Phân hệ | Hiện trạng đang chạy trong repo (MVP nền tảng) | Quy chuẩn đích khi hoàn thiện 100% (Khuyến nghị) | Lý do lựa chọn cho bài toán VN-ALPR |
 |---|---|---|---|
-| **Frontend (FE)** | • **Web:** Flask Jinja2 + HTML5 + Bootstrap 5.3 + Chart.js + Vanilla JS + `<canvas>` overlay.<br>• **Desktop:** Tkinter (demo webcam cục bộ). | • **Web SPA:** **React 18 + TypeScript + Vite + Tailwind CSS**, biểu đồ `Chart.js`/`Recharts`, `<canvas>` vẽ vùng ROI/vạch dừng & bounding box.<br>• **Giao tiếp Realtime:** **WebSocket / SSE** (thay cho HTTP polling mỗi giây).<br>• **Tài sản tĩnh:** Đóng gói **100% offline** (không phụ thuộc CDN ngoài), phục vụ qua **Nginx**.<br>• **Desktop:** Giữ `Tkinter` làm công cụ kiểm thử webcam nhanh. | Tách biệt hoàn toàn giao diện với tầng AI; chạy được trong mạng nội bộ không Internet; hỗ trợ mượt các tác vụ phức tạp của ALPR (vẽ ROI camera, xem luồng realtime, hàng đợi duyệt ca tin cậy thấp *Human-in-the-loop*). |
-| **Backend & Core AI (BE)** | • **Runtime:** Python `3.10–3.12`.<br>• **Web Server:** Flask (`src/web/app.py`, đồng bộ).<br>• **Core AI (offline):** `YOLOv5s` (`models/lp_detector.pt` qua `vendor/yolov5/`) + `OpenCV` (CLAHE, Sharpen, Hough `deskew`) + `YOLOv8` (`models/ocr_characters.pt`, 31 lớp ký tự) + `plate_utils.py` (tách 1/2 dòng `H/W > 0,45`, Levenshtein).<br>• **Mở rộng:** `YOLOv5s COCO` (`models/yolov5s.pt`), `pandas`, `openpyxl`. | • **Runtime:** Chuẩn hóa **Python 3.12** (khớp CI).<br>• **API Framework:** **FastAPI + Uvicorn (ASGI)** + **Pydantic v2** (tự sinh OpenAPI/Swagger, hỗ trợ `async` & `WebSocket` gốc).<br>• **Core AI (100% Offline):** Thống nhất họ **Ultralytics YOLO (`YOLOv8/YOLO11`)** cho phát hiện xe/biển + nắn phối cảnh 4 góc (`YOLO-Pose` / `WPOD-NET` + `cv2.warpPerspective`) + `YOLOv8-Char` (bổ sung character NMS) + bộ luật VN cấu hình động + **ByteTrack** & bỏ phiếu đa số theo `track_id`.<br>• **Tăng tốc suy luận:** Xuất **ONNX Runtime** (CPU/GPU phổ thông) hoặc **TensorRT** (NVIDIA GPU/Jetson).<br>• **Xử lý nền bất đồng bộ:** **Celery / RQ Worker + Redis** xử lý video dài (≤ 500 MB) & luồng camera `RTSP`.<br>• **Bảo mật:** **JWT + RBAC** (Admin / Operator / Viewer) & Audit Log. | Loại bỏ nghẽn HTTP khi xử lý video nặng; chuẩn hóa 1 nền tảng Ultralytics (giảm nợ kỹ thuật `vendor/yolov5`); chạy mượt thời gian thực trên cả CPU lẫn GPU biên; đảm bảo hợp đồng API rõ ràng giữa FE và BE. |
-| **Dữ liệu & Lưu trữ (DATA)** | • **CSDL phẳng:** `data/xe_mien_phat.csv`, `data/lich_su_vi_pham.csv`.<br>• **Ảnh mẫu & Tạm:** `data/samples/`, `src/web/static/uploads/`.<br>• **Trọng số AI:** `models/*.pt`. | • **CSDL nghiệp vụ:** **PostgreSQL 16** (đơn máy/Edge dùng **SQLite**) quản lý qua **SQLAlchemy 2.0 + Alembic** migrations — thay thế CSV cho ghi đồng thời đa camera.<br>• **Cache & Realtime State:** **Redis 7** (hàng đợi job video, trạng thái camera tức thời, chống ghi trùng biển số theo cửa sổ *cooldown*).<br>• **Media & Bằng chứng:** Persistent Volume (`storage/evidence/YYYY/MM/DD/`) hoặc **MinIO (S3)**; tự động **làm mờ khuôn mặt** và xóa theo chu kỳ *Data Retention* (tuân thủ Luật 91/2025/QH15).<br>• **Dữ liệu AI & Quy tắc:** Bộ train/val/test (`70/20/10`, chia theo **nhóm xe/phiên quay** chống data leakage) + bộ benchmark phân tầng (ngày/đêm/nghiêng/mờ) quản lý bằng **DVC / Git LFS**; tệp luật biển số `data/vn_plate_rules.json`.<br>• **Báo cáo:** Xuất/nhập Excel (`.xlsx`) & CSV tương thích ngược. | CSV không an toàn khi nhiều luồng camera ghi cùng lúc và truy vấn chậm; PostgreSQL + Redis giải quyết đồng thời tính toàn vẹn giao dịch (ACID), tìm kiếm nhanh và chống trùng lặp realtime; DVC/Git LFS tránh phình dung lượng Git. |
-| **Docker & Môi trường (DevOps)** | • Chạy cục bộ qua `.venv` + `requirements.txt`.<br>• **CI:** GitHub Actions (`.github/workflows/pr-quality-gate.yml`) + `Ruff` + `unittest` + `scripts/check_pr_rules.py`. | • **Containerization:** **Docker Engine + Docker Compose v2** với 5 dịch vụ tách biệt: `frontend` (Nginx), `backend` (API), `worker` (ALPR video/RTSP), `db` (PostgreSQL 16), `redis` (Redis 7).<br>• **2 Profile phần cứng:** `--profile cpu` (`python:3.12-slim` + `libgl1`, `libglib2.0-0`, `ffmpeg`, PyTorch CPU / ONNX Runtime) và `--profile gpu` (`nvidia/cuda:12.x-runtime` + **NVIDIA Container Toolkit**).<br>• **Chuẩn vận hành:** Multi-stage build, chạy `non-root user`, cấu hình qua `.env` (`.env.example`), `healthcheck` đầy đủ, mount volume cho `models/` (read-only), `pgdata/`, `storage/`, `logs/`. | Đảm bảo "chạy giống nhau trên mọi máy" (Windows/Linux/Server); cài sẵn phụ thuộc hệ thống OpenCV/FFmpeg; dễ chuyển đổi giữa laptop CPU khi demo và máy chủ GPU khi triển khai thật. |
+| **Frontend (FE)** | • **Web:** Flask Jinja2 + HTML5 + Bootstrap 5.3 + Chart.js + Vanilla JS + `<canvas>` overlay (`frontend/templates/`, `frontend/static/`), hỗ trợ giao diện phản hồi trên trình duyệt máy tính và thiết bị di động. | • **Web SPA:** **React 18 + TypeScript + Vite + Tailwind CSS**, biểu đồ `Chart.js`/`Recharts`, `<canvas>` vẽ vùng ROI/vạch dừng & bounding box.<br>• **Giao tiếp Realtime:** **WebSocket / SSE** (thay cho HTTP polling mỗi giây).<br>• **Tài sản tĩnh:** Đóng gói **100% offline** (không phụ thuộc CDN ngoài), phục vụ qua **Nginx**. | Tách biệt hoàn toàn giao diện Web với tầng AI; chạy trực tiếp trên trình duyệt trong mạng nội bộ không Internet mà không cần cài đặt phần mềm khách; hỗ trợ mượt các tác vụ ALPR (vẽ ROI camera, xem luồng realtime, hàng đợi duyệt ca tin cậy thấp *Human-in-the-loop*). |
+| **Backend & Core AI (BE)** | • **Runtime:** Python `3.10–3.12`.<br>• **Web Server:** Flask (`backend/web/app.py`, đồng bộ).<br>• **Core AI (offline):** `YOLOv5s` (`backend/models/lp_detector.pt` qua `backend/vendor/yolov5/`) + `OpenCV` (CLAHE, Sharpen, Hough `deskew`) + `YOLOv8` (`backend/models/ocr_characters.pt`, 31 lớp ký tự) + `plate_utils.py` / `plate_rules.py` / `tracker.py` (tách 1/2 dòng `H/W > 0,45`, luật biển số VN cấu hình động, theo dõi đa khung hình & bỏ phiếu có trọng số).<br>• **Mở rộng:** `YOLOv5s COCO` (`backend/models/yolov5s.pt`), `SQLAlchemy 2.0`, `pandas`, `openpyxl`. | • **Runtime:** Chuẩn hóa **Python 3.12** (khớp CI).<br>• **API Framework:** **FastAPI + Uvicorn (ASGI)** + **Pydantic v2** (tự sinh OpenAPI/Swagger, hỗ trợ `async` & `WebSocket` gốc).<br>• **Core AI (100% Offline):** Thống nhất họ **Ultralytics YOLO (`YOLOv8/YOLO11`)** cho phát hiện xe/biển + nắn phối cảnh 4 góc (`YOLO-Pose` / `WPOD-NET` + `cv2.warpPerspective`) + `YOLOv8-Char` (bổ sung character NMS) + bộ luật VN cấu hình động + **ByteTrack** & bỏ phiếu đa số theo `track_id`.<br>• **Tăng tốc suy luận:** Xuất **ONNX Runtime** (CPU/GPU phổ thông) hoặc **TensorRT** (NVIDIA GPU/Jetson).<br>• **Xử lý nền bất đồng bộ:** **Celery / RQ Worker + Redis** xử lý video dài (≤ 500 MB) & luồng camera `RTSP`.<br>• **Bảo mật:** **JWT + RBAC** (Admin / Operator / Viewer) & Audit Log. | Loại bỏ nghẽn HTTP khi xử lý video nặng; chuẩn hóa 1 nền tảng Ultralytics (giảm nợ kỹ thuật `backend/vendor/yolov5`); chạy mượt thời gian thực trên cả CPU lẫn GPU biên; đảm bảo hợp đồng API rõ ràng giữa FE và BE. |
+| **Dữ liệu & Lưu trữ (DATA)** | • **CSDL & Cấu hình:** SQLite (`data/outputs/vn_alpr.db`, hỗ trợ PostgreSQL qua `DATABASE_URL`), `data/xe_mien_phat.csv`, `data/lich_su_vi_pham.csv`, `data/vn_plate_rules.json`.<br>• **Ảnh mẫu & Tạm:** `data/samples/`, `frontend/static/uploads/`.<br>• **Trọng số AI:** `backend/models/*.pt`. | • **CSDL nghiệp vụ:** **PostgreSQL 16** (đơn máy/Edge dùng **SQLite**) quản lý qua **SQLAlchemy 2.0 + Alembic** migrations — thay thế CSV cho ghi đồng thời đa camera.<br>• **Cache & Realtime State:** **Redis 7** (hàng đợi job video, trạng thái camera tức thời, chống ghi trùng biển số theo cửa sổ *cooldown*).<br>• **Media & Bằng chứng:** Persistent Volume (`storage/evidence/YYYY/MM/DD/`) hoặc **MinIO (S3)**; tự động **làm mờ khuôn mặt** và xóa theo chu kỳ *Data Retention* (tuân thủ Luật 91/2025/QH15).<br>• **Dữ liệu AI & Quy tắc:** Bộ train/val/test (`70/20/10`, chia theo **nhóm xe/phiên quay** chống data leakage) + bộ benchmark phân tầng (ngày/đêm/nghiêng/mờ) quản lý bằng **DVC / Git LFS**; tệp luật biển số `data/vn_plate_rules.json`.<br>• **Báo cáo:** Xuất/nhập Excel (`.xlsx`) & CSV tương thích ngược. | CSV không an toàn khi nhiều luồng camera ghi cùng lúc và truy vấn chậm; PostgreSQL + Redis giải quyết đồng thời tính toàn vẹn giao dịch (ACID), tìm kiếm nhanh và chống trùng lặp realtime; DVC/Git LFS tránh phình dung lượng Git. |
+| **Docker & Môi trường (DevOps)** | • Chạy cục bộ qua `.venv` + `backend/requirements.txt`.<br>• **CI:** GitHub Actions (`.github/workflows/pr-quality-gate.yml`) + `Ruff` + `unittest` + `scripts/check_pr_rules.py`. | • **Containerization:** **Docker Engine + Docker Compose v2** với 5 dịch vụ tách biệt: `frontend` (Nginx), `backend` (API), `worker` (ALPR video/RTSP), `db` (PostgreSQL 16), `redis` (Redis 7).<br>• **2 Profile phần cứng:** `--profile cpu` (`python:3.12-slim` + `libgl1`, `libglib2.0-0`, `ffmpeg`, PyTorch CPU / ONNX Runtime) và `--profile gpu` (`nvidia/cuda:12.x-runtime` + **NVIDIA Container Toolkit**).<br>• **Chuẩn vận hành:** Multi-stage build, chạy `non-root user`, cấu hình qua `.env` (`.env.example`), `healthcheck` đầy đủ, mount volume cho `backend/models/` (read-only), `pgdata/`, `storage/`, `logs/`. | Đảm bảo "chạy giống nhau trên mọi máy" (Windows/Linux/Server); cài sẵn phụ thuộc hệ thống OpenCV/FFmpeg; dễ chuyển đổi giữa laptop CPU khi demo và máy chủ GPU khi triển khai thật. |
 
 ### 2.2. Quy định chi tiết về Môi trường phát triển & Kiểm soát chất lượng
 - **Hệ điều hành hỗ trợ:** Windows 10/11 (khuyến nghị WSL2 cho Docker), Ubuntu 22.04/24.04 LTS (khuyến nghị khi triển khai server/camera USB).
 - **Lưu ý kỹ thuật camera khi chạy Docker:**
   - *Linux host:* Truyền trực tiếp webcam USB vào container qua `devices: ["/dev/video0:/dev/video0"]`.
-  - *Windows/macOS (Docker Desktop):* Không pass-through trực tiếp webcam USB; sử dụng **luồng camera IP (`RTSP`)** hoặc cầu nối RTSP cục bộ (ví dụ `MediaMTX`), hoặc chạy chế độ Desktop cục bộ (`python main.py`).
+  - *Windows/macOS (Docker Desktop):* Không pass-through trực tiếp webcam USB; sử dụng **luồng camera IP (`RTSP`)** hoặc cầu nối RTSP cục bộ (ví dụ `MediaMTX`), hoặc chạy trực tiếp Web server cục bộ (`python backend/main.py`) và mở trình duyệt.
 - **Quy tắc mã nguồn bắt buộc (được CI kiểm tra tự động trên mọi PR):**
-  - Tách tầng nghiêm ngặt: `src/core/` **không được import** Flask, Tkinter hay các thành phần giao diện.
+  - Tách tầng nghiêm ngặt: `backend/core/` **không được import** Flask, Tkinter hay các thành phần giao diện Web (`backend/web/`, `frontend/`).
   - Định dạng & lint bằng **Ruff** (`pyproject.toml`, độ dài dòng ≤ 100), đặt tên file Python theo `snake_case`.
-  - Toàn bộ trọng số mô hình (`.pt`/`.onnx`) đặt duy nhất tại `models/`; không commit file `.log`, file upload tạm, đường dẫn máy cá nhân hoặc secret key.
+  - Toàn bộ trọng số mô hình (`.pt`/`.onnx`) đặt duy nhất tại `backend/models/`; không commit file `.log`, file upload tạm, đường dẫn máy cá nhân hoặc secret key.
   - Tiền tố tiêu đề PR theo **Conventional Commits** (`feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`, `perf`).
 
 ---
@@ -145,75 +145,76 @@ flowchart LR
 
 ```text
 VN-ALPR/
-├── main.py                              # Điểm chạy chính hiện tại (chế độ Desktop & Web)
-├── requirements.txt                     # Thư viện phụ thuộc Python
 ├── pyproject.toml                       # Cấu hình dự án & linter Ruff
-├── .gitignore                           # Loại trừ .venv, cache, log, file tạm, .env
-├── README.md                            # Tài liệu tổng quan, quy chuẩn công nghệ & luồng 100%
+├── .gitignore                           # Loại trừ .venv, cache, log, outputs, file tạm, .env
+├── README.md                            # Tài liệu tổng quan, quy chuẩn công nghệ & luồng Web 100%
 │
-├── src/                                 # Mã nguồn chính (tách tầng sạch)
+├── backend/                             # Toàn bộ mã nguồn Backend, Core AI, Models & Tests
+│   ├── main.py                          # Điểm chạy chính khởi chạy Web Server Flask
 │   ├── config.py                        # Cấu hình đường dẫn (pathlib) & ngưỡng nhận diện
-│   ├── core/                            # Tầng lõi ALPR & nghiệp vụ (độc lập giao diện)
+│   ├── requirements.txt                 # Thư viện phụ thuộc Python
+│   ├── core/                            # Tầng lõi ALPR & nghiệp vụ (độc lập giao diện Web)
 │   │   ├── recognizer.py                # Nạp YOLOv5/YOLOv8 offline & suy luận
 │   │   ├── preprocessing.py             # CLAHE, làm sắc nét, ước lượng & xoay góc nghiêng
 │   │   ├── plate_utils.py               # Lọc ký tự VN, phân dòng 1/2, sắp xếp, Levenshtein
-│   │   └── violation.py                 # Xe miễn phạt, ngữ cảnh vi phạm & lưu trữ lịch sử
-│   ├── desktop/
-│   │   └── app.py                       # Giao diện Desktop Tkinter nhận diện qua webcam
-│   └── web/
-│       ├── app.py                       # Flask server, route giao diện & REST API
-│       ├── services.py                  # Dịch vụ xử lý ảnh tĩnh, video & camera realtime
-│       ├── templates/                   # Giao diện HTML5 + Bootstrap + Chart.js
-│       └── static/uploads/              # Thư mục tạm cho file tải lên
+│   │   ├── plate_rules.py               # Hậu xử lý & sửa nhầm theo luật biển số VN cấu hình động
+│   │   ├── tracker.py                   # Theo dõi đa khung hình 2 tầng & bỏ phiếu có trọng số
+│   │   ├── database.py                  # Tầng CSDL SQLAlchemy 2.0 (SQLite / PostgreSQL)
+│   │   └── violation.py                 # Xe miễn phạt, ngữ cảnh vi phạm & tương thích lịch sử CSV
+│   ├── web/
+│   │   ├── app.py                       # Flask server, route giao diện Web & REST API
+│   │   └── services.py                  # Dịch vụ xử lý ảnh tĩnh, video & camera realtime
+│   ├── models/                          # Trọng số mô hình AI (tập trung duy nhất tại đây)
+│   │   ├── lp_detector.pt               # [Lõi] YOLOv5s phát hiện vùng biển số xe
+│   │   ├── ocr_characters.pt            # [Lõi] YOLOv8 nhận dạng 31 lớp ký tự biển số
+│   │   └── yolov5s.pt                   # [Mở rộng] YOLOv5s phát hiện vật thể ngữ cảnh
+│   ├── tests/                           # Bộ kiểm thử tự động (42 test case unittest)
+│   └── vendor/
+│       └── yolov5/                      # Mã nguồn YOLOv5 nội bộ phục vụ chạy offline
 │
-├── models/                              # Trọng số mô hình AI (tập trung duy nhất tại đây)
-│   ├── lp_detector.pt                   # [Lõi] YOLOv5s phát hiện vùng biển số xe
-│   ├── ocr_characters.pt                # [Lõi] YOLOv8 nhận dạng 31 lớp ký tự biển số
-│   └── yolov5s.pt                       # [Mở rộng] YOLOv5s phát hiện vật thể ngữ cảnh
+├── frontend/                            # Giao diện Web trình duyệt (HTML5 / Jinja2 / Static)
+│   ├── templates/                       # Các trang giao diện Web quản trị (Bootstrap + Chart.js)
+│   └── static/uploads/                  # Thư mục tạm cho file tải lên trên Web
 │
-├── data/                                # Dữ liệu mẫu & dữ liệu vận hành
+├── data/                                # Dữ liệu mẫu, quy tắc & dữ liệu vận hành
 │   ├── samples/                         # Ảnh biển số VN mẫu kèm nhãn ví dụ (ground_truth.csv, labels/)
 │   ├── benchmark/                       # Bộ benchmark tải từ Drive (không commit lên Git)
+│   ├── outputs/                         # Dữ liệu phát sinh cục bộ (vn_alpr.db, logs/app.log - bị gitignore)
+│   ├── vn_plate_rules.json              # Bộ luật biển số VN cấu hình động (TT 79/2024 & 51/2025)
 │   ├── xe_mien_phat.csv                 # Danh sách biển số xe ưu tiên/miễn phạt (bien_so,ghi_chu)
-│   └── lich_su_vi_pham.csv              # Nhật ký nhận diện & vi phạm
+│   └── lich_su_vi_pham.csv              # Mẫu nhật ký nhận diện & vi phạm (tương thích CSV)
 │
 ├── docs/                                # Tài liệu kỹ thuật & hướng dẫn
 │   ├── bao_cao_tim_hieu_de_tai_VN_ALPR.md  # Báo cáo tổng kết nghiên cứu đề tài hoàn thiện
 │   ├── baseline_benchmark_v2.md         # Kết quả Baseline trên benchmark v2 & nhận xét lỗi
 │   ├── data_guidelines.md               # Gán nhãn, chia tập chống rò rỉ & chạy đánh giá Baseline
-│   ├── quick_start.md                   # Hướng dẫn chạy nhanh trong 2 phút
+│   ├── quick_start.md                   # Hướng dẫn chạy nhanh Web trong 2 phút
 │   └── web_guide.md                     # Tài liệu cấu hình & REST API phân hệ Web
-├── scripts/
-│   ├── check_pr_rules.py                # Kiểm tra tự động chuẩn PR (structure/backend/frontend/data)
-│   ├── prepare_benchmark.py             # Lọc ảnh trùng, làm mờ khuôn mặt, xóa EXIF cho benchmark
-│   └── evaluate_alpr.py                 # Đo Detection Recall, CER, Exact Match, FPS theo điều kiện
-├── tests/                               # Bộ kiểm thử tự động (20 test case unittest)
-└── vendor/
-    └── yolov5/                          # Mã nguồn YOLOv5 nội bộ phục vụ chạy offline
+└── scripts/
+    ├── check_pr_rules.py                # Kiểm tra tự động chuẩn PR (structure/backend/frontend/data)
+    ├── prepare_benchmark.py             # Lọc ảnh trùng, làm mờ khuôn mặt, xóa EXIF cho benchmark
+    └── evaluate_alpr.py                 # Đo Precision, Recall, mAP@0.5, CER, Exact Match, FPS
 ```
 
-*(Khi nâng cấp lên bản **hoàn thiện 100%**, bổ sung thêm ở thư mục gốc: `docker-compose.yml`, `docker/backend.Dockerfile`, `docker/frontend.Dockerfile`, `.env.example`, `frontend/` cho SPA React/Vite, `alembic/` cho migration PostgreSQL và `data/vn_plate_rules.json` cho bộ luật biển số cấu hình động.)*
+*(Khi nâng cấp lên bản **hoàn thiện 100%**, bổ sung thêm ở thư mục gốc: `docker-compose.yml`, `docker/backend.Dockerfile`, `docker/frontend.Dockerfile`, `.env.example`, và `alembic/` cho migration PostgreSQL.)*
 
 ---
 
 ## 6. Hướng dẫn Cài đặt, Vận hành & Kiểm thử
 
-### 6.1. Chạy cục bộ với mã nguồn hiện tại (Python 3.10 – 3.12)
+### 6.1. Chạy Web cục bộ với mã nguồn hiện tại (Python 3.10 – 3.12)
 
 ```powershell
 # 1. Tạo và kích hoạt môi trường ảo
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 
-# 2. Chạy chế độ Desktop (Tkinter + Webcam — nhấn SPACE để chụp & đọc biển)
-python main.py
-
-# 3. Chạy chế độ Web Quản trị (Flask — truy cập http://127.0.0.1:5000)
-python main.py --web
+# 2. Khởi chạy Web Quản trị (Flask) và mở trình duyệt tại http://127.0.0.1:5000
+python backend/main.py
 ```
 
-*(Hệ thống nạp trọng số trực tiếp từ `models/` và `vendor/yolov5/`, vận hành hoàn toàn offline cho phần suy luận AI.)*
+*(Hệ thống nạp trọng số trực tiếp từ `backend/models/` và `backend/vendor/yolov5/`, vận hành hoàn toàn offline cho phần suy luận AI và truy cập trực tiếp qua trình duyệt web.)*
 
 ### 6.2. Quy chuẩn lệnh vận hành Docker (khi hoàn thiện đóng gói)
 
@@ -221,7 +222,7 @@ python main.py --web
 # Khởi tạo biến môi trường từ mẫu (không commit .env lên Git)
 Copy-Item .env.example .env
 
-# Chạy toàn bộ hệ thống (FE + BE + Worker + PostgreSQL + Redis) trên CPU
+# Chạy toàn bộ hệ thống Web (FE + BE + Worker + PostgreSQL + Redis) trên CPU
 docker compose --profile cpu up -d --build
 
 # Chạy trên máy chủ có NVIDIA GPU (yêu cầu NVIDIA Container Toolkit)
@@ -234,9 +235,9 @@ docker compose ps
 ### 6.3. Kiểm thử & Kiểm tra chất lượng trước khi tạo Pull Request
 
 ```powershell
-python -m unittest discover -s tests -v
+python -m unittest discover -s backend/tests -t . -v
 python scripts/check_pr_rules.py --mode all
-ruff check main.py src tests scripts
+ruff check backend scripts
 ```
 
 Xem thêm hướng dẫn sử dụng chi tiết tại [docs/quick_start.md](docs/quick_start.md) và [docs/web_guide.md](docs/web_guide.md).

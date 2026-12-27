@@ -7,16 +7,19 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from backend.config import SAMPLES_DIR
 from scripts.evaluate_alpr import (
     COLUMNS,
+    check_quotas,
+    compute_ap50,
     evaluate,
+    format_table,
     load_ground_truth,
     match_detections,
     summarize,
     summarize_groups,
 )
 from scripts.prepare_benchmark import difference_hash, find_duplicate, pixelate_heads
-from src.config import SAMPLES_DIR
 
 HEADER = ",".join(COLUMNS)
 
@@ -140,9 +143,40 @@ class TestEvaluateAlpr(unittest.TestCase):
         )
         plates, errors, _ = load_ground_truth(root)
         self.assertEqual(errors, [])
-        seconds = evaluate(FakeRecognizer(), plates, 0.6, 0.5)
+        detections_by_image: dict[str, list[dict]] = {}
+        seconds = evaluate(
+            FakeRecognizer(),
+            plates,
+            0.6,
+            0.5,
+            detections_out=detections_by_image,
+        )
         self.assertEqual(set(seconds), {"a.jpg", "b.jpg"})
         self.assertEqual([plate["predicted"] for plate in plates], ["51G4B660", ""])
+
+        # Ảnh a khớp 1 TP, ảnh b dự đoán lệch vị trí (1 FP) -> Precision = 0.5, Recall = 0.5
+        stats = summarize(plates, seconds, detections_by_image=detections_by_image)
+        self.assertAlmostEqual(stats["precision"], 0.5)
+        self.assertAlmostEqual(stats["recall"], 0.5)
+        self.assertIsNotNone(stats["map50"])
+        self.assertGreater(stats["map50"], 0.0)
+        table = format_table(summarize_groups(plates, seconds, detections_by_image))
+        self.assertIn("Precision", table)
+        self.assertIn("mAP@0.5", table)
+
+    def test_compute_ap50_and_quota_check(self) -> None:
+        self.assertIsNone(compute_ap50(0, []))
+        self.assertEqual(compute_ap50(2, []), 0.0)
+        self.assertAlmostEqual(compute_ap50(2, [(0.95, True), (0.85, True)]), 1.0)
+        # TP ở conf cao nhất (0.9 -> P=1.0, R=0.5), FP ở 0.8 (P=0.5, R=0.5), TP ở 0.7 (P=2/3, R=1.0)
+        ap = compute_ap50(2, [(0.9, True), (0.8, False), (0.7, True)])
+        self.assertAlmostEqual(ap, 0.5 * 1.0 + 0.5 * (2 / 3), places=4)
+
+        sample_plates, errors, _ = load_ground_truth(SAMPLES_DIR)
+        self.assertEqual(errors, [])
+        quotas = check_quotas(sample_plates)
+        self.assertTrue(len(quotas) >= 8)
+        self.assertTrue(any(not item["met"] for item in quotas))
 
 
 class TestPrepareBenchmark(unittest.TestCase):

@@ -18,9 +18,9 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.pool import NullPool, StaticPool
 
-from src.config import DEFAULT_DATABASE_URL, EXEMPT_VEHICLES_CSV, VIOLATION_HISTORY_CSV
-from src.core.plate_utils import normalize_plate
-from src.core.violation import HISTORY_COLUMNS, find_exempt_note
+from backend.config import DEFAULT_DATABASE_URL, EXEMPT_VEHICLES_CSV, VIOLATION_HISTORY_CSV
+from backend.core.plate_utils import normalize_plate
+from backend.core.violation import HISTORY_COLUMNS, find_exempt_note
 
 logger = logging.getLogger(__name__)
 
@@ -399,17 +399,19 @@ class DatabaseManager:
         status: str = "pending",
         limit: int = 100,
     ) -> list[DetectionHistory]:
-        """Lấy hàng đợi duyệt thủ công theo trạng thái (`pending`, `approved`, hoặc `all`)."""
+        """Lấy hàng đợi duyệt thủ công (`pending`, `approved`, `rejected`, hoặc `all`)."""
         stmt = select(DetectionHistory)
         normalized_status = (status or "pending").strip().lower()
         if normalized_status == "pending":
             stmt = stmt.where(DetectionHistory.needs_review.is_(True))
         elif normalized_status == "approved":
             stmt = stmt.where(DetectionHistory.review_status == "approved")
+        elif normalized_status == "rejected":
+            stmt = stmt.where(DetectionHistory.review_status == "rejected")
         elif normalized_status == "all":
             stmt = stmt.where(
                 DetectionHistory.needs_review.is_(True)
-                | (DetectionHistory.review_status == "approved")
+                | DetectionHistory.review_status.in_(("approved", "rejected"))
             )
         else:
             stmt = stmt.where(DetectionHistory.needs_review.is_(True))
@@ -420,6 +422,32 @@ class DatabaseManager:
 
         with self.session_factory() as session:
             return list(session.scalars(stmt).all())
+
+    def reject_review_item(
+        self,
+        record_id: int,
+        reason: str | None = None,
+    ) -> DetectionHistory | None:
+        """Đóng cờ `needs_review` với trạng thái `rejected` cho ca nhiễu / phát hiện nhầm."""
+        with self.session_factory() as session:
+            record = session.get(DetectionHistory, record_id)
+            if record is None:
+                return None
+
+            record.needs_review = False
+            record.review_status = "rejected"
+            record.reviewed_at = datetime.datetime.now()
+            if record.action == "CẦN DUYỆT THỦ CÔNG":
+                record.action = "ĐÃ TỪ CHỐI DUYỆT"
+
+            cleaned_reason = (reason or "").strip()
+            suffix = f"Từ chối: {cleaned_reason}" if cleaned_reason else "Đã từ chối (không hợp lệ)"
+            if suffix not in record.note:
+                record.note = f"{record.note} | {suffix}" if record.note else suffix
+
+            session.commit()
+            session.refresh(record)
+            return record
 
     def approve_review_item(
         self,

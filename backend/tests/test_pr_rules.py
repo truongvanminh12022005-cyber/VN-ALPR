@@ -39,8 +39,8 @@ class TestPRQualityRules(unittest.TestCase):
     def test_catches_structure_naming_and_security_violations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
-            (root / "src").mkdir()
-            (root / "src" / "bad-name.py").write_text(
+            (root / "backend").mkdir()
+            (root / "backend" / "bad-name.py").write_text(
                 'path = r"C:\\Users\\Student\\secret.txt"\n', encoding="utf-8"
             )
             (root / "debug.log").write_text("log", encoding="utf-8")
@@ -54,8 +54,8 @@ class TestPRQualityRules(unittest.TestCase):
     def test_catches_backend_layer_and_bare_except_violations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
-            (root / "src" / "core").mkdir(parents=True)
-            (root / "src" / "core" / "bad_module.py").write_text(
+            (root / "backend" / "core").mkdir(parents=True)
+            (root / "backend" / "core" / "bad_module.py").write_text(
                 "import flask\ntry:\n    pass\nexcept:\n    pass\n",
                 encoding="utf-8",
             )
@@ -68,7 +68,7 @@ class TestPRQualityRules(unittest.TestCase):
     def test_catches_frontend_missing_id_and_hardcoded_localhost(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
-            tpl_dir = root / "src" / "web" / "templates"
+            tpl_dir = root / "frontend" / "templates"
             tpl_dir.mkdir(parents=True)
             (tpl_dir / "broken.html").write_text(
                 "<html><body><script>"
@@ -88,7 +88,7 @@ class TestPRQualityRules(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             (root / "data" / "samples").mkdir(parents=True)
-            (root / "models").mkdir()
+            (root / "backend" / "models").mkdir(parents=True)
             (root / "data" / "xe_mien_phat.csv").write_text(
                 "bien_so,ghi_chu\n29A-12345,Xe A\n29A12345,Xe B\n", encoding="utf-8"
             )

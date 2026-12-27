@@ -13,8 +13,8 @@ from unittest import mock
 
 import numpy as np
 
-from src.core.database import DatabaseManager, resolve_database_url
-from src.core.violation import HISTORY_COLUMNS
+from backend.core.database import DatabaseManager, resolve_database_url
+from backend.core.violation import HISTORY_COLUMNS
 
 HAS_CV2 = importlib.util.find_spec("cv2") is not None
 HAS_OPENPYXL = importlib.util.find_spec("openpyxl") is not None
@@ -201,7 +201,7 @@ class TestMultiPlateAndReviewQueueAPI(unittest.TestCase):
     def test_multi_plate_detect_review_queue_approve_and_exports(self) -> None:
         import cv2
 
-        from src.web.app import create_app
+        from backend.web.app import create_app
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)
@@ -294,11 +294,40 @@ class TestMultiPlateAndReviewQueueAPI(unittest.TestCase):
             self.assertEqual(approved_list["count"], 1)
             self.assertEqual(approved_list["items"][0]["reviewed_plate"], "51G-486.60")
 
-            # 6. Kiểm tra lịch sử, thống kê và xuất CSV/Excel từ CSDL SQLite
+            # 6. Kiểm tra từ chối (reject) trên một bản ghi mờ mới
+            extra_rec = app.extensions["db"].add_detection(
+                plate="Không rõ",
+                action="CẦN DUYỆT THỦ CÔNG",
+                target="Xe máy - Không rõ (Mờ)",
+                note="Phát hiện nhiễu",
+                confidence=0.22,
+                clarity="Mờ",
+                vehicle_type="Xe máy",
+                source="image",
+                needs_review=True,
+            )
+            reject_404 = client.post("/api/review_queue/999999/reject", json={"reason": "test"})
+            self.assertEqual(reject_404.status_code, 404)
+
+            reject_resp = client.post(
+                f"/api/review_queue/{extra_rec.id}/reject",
+                json={"reason": "Không phải biển số"},
+            )
+            self.assertEqual(reject_resp.status_code, 200)
+            reject_data = reject_resp.get_json()
+            self.assertTrue(reject_data["success"])
+            self.assertFalse(reject_data["item"]["needs_review"])
+            self.assertEqual(reject_data["item"]["review_status"], "rejected")
+
+            rejected_list = client.get("/api/review_queue?status=rejected").get_json()
+            self.assertEqual(rejected_list["count"], 1)
+            self.assertEqual(rejected_list["items"][0]["id"], extra_rec.id)
+
+            # 7. Kiểm tra lịch sử, thống kê và xuất CSV/Excel từ CSDL SQLite
             history_resp = client.get("/api/get_history")
             self.assertEqual(history_resp.status_code, 200)
             history_items = history_resp.get_json()
-            self.assertEqual(len(history_items), 3)
+            self.assertEqual(len(history_items), 4)
             self.assertIn("51G-486.60", {item["BienSo"] for item in history_items})
 
             csv_resp = client.get("/export_csv")
@@ -314,8 +343,97 @@ class TestMultiPlateAndReviewQueueAPI(unittest.TestCase):
 
             app.extensions["db"].dispose()
 
+    def test_video_multiframe_voting_and_unreadable_review_enqueue(self) -> None:
+        import cv2
+
+        from backend.web.services import process_video_file
+
+        class _VideoDummyRecognizer:
+            model_general = None
+
+            def __init__(self) -> None:
+                self.calls = 0
+
+            def detect_plates(self, frame: np.ndarray, conf_threshold: float = 0.6) -> list[dict]:
+                self.calls += 1
+                shift = self.calls * 4
+                return [
+                    {
+                        "xmin": 20 + shift,
+                        "ymin": 20,
+                        "xmax": 180 + shift,
+                        "ymax": 80,
+                        "confidence": 0.92,
+                    },
+                    {
+                        "xmin": 360,
+                        "ymin": 20,
+                        "xmax": 460,
+                        "ymax": 80,
+                        "confidence": 0.85,
+                    },
+                ]
+
+            def read_plate_text(
+                self,
+                crop_img: np.ndarray,
+                conf_threshold: float = 0.5,
+                preprocess: bool = False,
+                aspect_threshold: float = 0.45,
+            ) -> tuple[str, float]:
+                if float(crop_img.mean()) < 120:
+                    # Khung 1 sai 1 ký tự (B->8), khung sau rõ nét -> hậu xử lý + voting chốt chuẩn
+                    if self.calls == 1:
+                        return "51G-4B660", 0.78
+                    return "51G-486.60", 0.95
+                return "", 0.0  # Biển thứ 2 hoàn toàn không đọc được -> đưa vào hàng đợi duyệt
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            upload_dir = tmp_path / "uploads"
+            video_path = tmp_path / "sample.avi"
+            writer = cv2.VideoWriter(
+                str(video_path),
+                cv2.VideoWriter_fourcc(*"MJPG"),
+                10.0,
+                (520, 120),
+            )
+            frame = np.full((120, 520, 3), 220, dtype=np.uint8)
+            frame[:, 0:300] = 60
+            for _ in range(15):
+                writer.write(frame)
+            writer.release()
+
+            db = DatabaseManager(f"sqlite:///{(tmp_path / 'video.db').as_posix()}")
+            try:
+                db.init_db()
+                plates, _msg, proc_name, meta_name = process_video_file(
+                    recognizer=_VideoDummyRecognizer(),  # type: ignore[arg-type]
+                    video_path=video_path,
+                    upload_dir=upload_dir,
+                    db=db,
+                )
+                self.assertIsNotNone(proc_name)
+                self.assertIsNotNone(meta_name)
+                self.assertEqual(len(plates), 2)
+
+                by_clean = {item["clean"]: item for item in plates}
+                self.assertIn("51G48660", by_clean)
+                self.assertFalse(by_clean["51G48660"]["needs_review"])
+                self.assertGreaterEqual(by_clean["51G48660"]["frames_seen"], 2)
+
+                # Biển mờ không đọc được vẫn phải được đưa vào hàng đợi duyệt thủ công
+                self.assertIn("", by_clean)
+                self.assertTrue(by_clean[""]["needs_review"])
+                pending = db.list_review_queue(status="pending")
+                self.assertEqual(len(pending), 1)
+                self.assertEqual(pending[0].source, "video")
+                self.assertTrue(pending[0].needs_review)
+            finally:
+                db.dispose()
+
     def test_realtime_frame_multi_plate_and_review_enqueue(self) -> None:
-        from src.web.services import process_realtime_frame
+        from backend.web.services import process_realtime_frame
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)

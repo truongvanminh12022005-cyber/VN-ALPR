@@ -9,8 +9,9 @@ __pycache__/
 *$py.class
 .pytest_cache/
 
-# Log và dữ liệu phát sinh khi chạy ứng dụng
+# Log và dữ liệu phát sinh khi chạy hệ thống Web
 logs/
+data/outputs/
 *.log
 *.db
 *.sqlite
@@ -18,8 +19,8 @@ logs/
 .env
 
 # File ảnh/video người dùng tải lên & kết quả xử lý tạm trên Web
-src/web/static/uploads/*
-!src/web/static/uploads/.gitkeep
+frontend/static/uploads/*
+!frontend/static/uploads/.gitkeep
 
 # Video dung lượng lớn để ngoài thư mục mẫu
 *.mp4
