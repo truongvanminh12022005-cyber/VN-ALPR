@@ -20,7 +20,7 @@ from flask import (
 )
 from werkzeug.utils import secure_filename
 
-from src.config import (
+from backend.config import (
     ALLOWED_UPLOAD_EXTENSIONS,
     DETECTION_CONFIG,
     EXEMPT_VEHICLES_CSV,
@@ -31,11 +31,11 @@ from src.config import (
     UPLOAD_DIR,
     VIOLATION_HISTORY_CSV,
 )
-from src.core.database import DatabaseManager, DetectionHistory, resolve_database_url
-from src.core.recognizer import PlateRecognizer
-from src.core.tracker import MultiFramePlateTracker
-from src.core.violation import compute_history_stats
-from src.web.services import (
+from backend.core.database import DatabaseManager, DetectionHistory, resolve_database_url
+from backend.core.recognizer import PlateRecognizer
+from backend.core.tracker import MultiFramePlateTracker
+from backend.core.violation import compute_history_stats
+from backend.web.services import (
     analyze_image_file,
     process_realtime_frame,
     process_video_file,

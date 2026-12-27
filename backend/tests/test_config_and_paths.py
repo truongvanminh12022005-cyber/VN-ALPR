@@ -5,7 +5,7 @@ import subprocess
 import sys
 import unittest
 
-from src import config
+from backend import config
 
 
 class TestProjectStructureAndConfig(unittest.TestCase):
@@ -44,21 +44,26 @@ class TestProjectStructureAndConfig(unittest.TestCase):
         self.assertIn('id="status-badge"', dashboard_html)
 
     def test_all_python_sources_compile_cleanly(self) -> None:
-        py_files = [config.PROJECT_ROOT / "main.py"]
-        py_files.extend((config.PROJECT_ROOT / "src").rglob("*.py"))
-        py_files.extend((config.PROJECT_ROOT / "tests").rglob("*.py"))
+        py_files = [
+            p
+            for p in config.BACKEND_DIR.rglob("*.py")
+            if "vendor" not in p.relative_to(config.BACKEND_DIR).parts
+        ]
+        py_files.extend((config.PROJECT_ROOT / "scripts").rglob("*.py"))
         for py_file in py_files:
             py_compile.compile(str(py_file), doraise=True)
 
     def test_cli_entrypoint_help(self) -> None:
         proc = subprocess.run(
-            [sys.executable, str(config.PROJECT_ROOT / "main.py"), "--help"],
+            [sys.executable, str(config.BACKEND_DIR / "main.py"), "--help"],
             capture_output=True,
             text=True,
             check=False,
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
-        self.assertIn("--web", proc.stdout)
+        self.assertIn("--host", proc.stdout)
+        self.assertIn("--port", proc.stdout)
+        self.assertNotIn("desktop", proc.stdout.lower())
 
 
 if __name__ == "__main__":

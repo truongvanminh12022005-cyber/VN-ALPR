@@ -9,17 +9,22 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from src.config import DETECTION_CONFIG, EXEMPT_VEHICLES_CSV, VIDEO_CONFIG, VIOLATION_HISTORY_CSV
-from src.core.database import DatabaseManager
-from src.core.plate_rules import postprocess_plate
-from src.core.plate_utils import (
+from backend.config import (
+    DETECTION_CONFIG,
+    EXEMPT_VEHICLES_CSV,
+    VIDEO_CONFIG,
+    VIOLATION_HISTORY_CSV,
+)
+from backend.core.database import DatabaseManager
+from backend.core.plate_rules import postprocess_plate
+from backend.core.plate_utils import (
     classify_vehicle_by_plate_box,
     find_canonical_plate,
     normalize_plate,
 )
-from src.core.recognizer import PlateRecognizer
-from src.core.tracker import MultiFramePlateTracker
-from src.core.violation import (
+from backend.core.recognizer import PlateRecognizer
+from backend.core.tracker import MultiFramePlateTracker
+from backend.core.violation import (
     append_history_record,
     detect_violations,
     find_exempt_note,

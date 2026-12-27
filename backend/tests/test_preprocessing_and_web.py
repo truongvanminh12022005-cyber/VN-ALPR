@@ -19,7 +19,7 @@ HAS_FLASK = (
 @unittest.skipUnless(HAS_CV2, "Cần cài đặt opencv-python để chạy kiểm thử tiền xử lý ảnh")
 class TestImagePreprocessing(unittest.TestCase):
     def test_enhance_and_deskew_image(self) -> None:
-        from src.core.preprocessing import compute_skew, deskew, enhance_plate_image
+        from backend.core.preprocessing import compute_skew, deskew, enhance_plate_image
 
         blank = np.zeros((80, 200, 3), dtype=np.uint8)
         enhanced = enhance_plate_image(blank)
@@ -61,7 +61,7 @@ class TestWebAppRoutes(unittest.TestCase):
     def test_core_routes_and_image_detection_api(self) -> None:
         import cv2
 
-        from src.web.app import create_app
+        from backend.web.app import create_app
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)

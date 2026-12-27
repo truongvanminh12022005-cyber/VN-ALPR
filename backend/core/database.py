@@ -18,9 +18,9 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.pool import NullPool, StaticPool
 
-from src.config import DEFAULT_DATABASE_URL, EXEMPT_VEHICLES_CSV, VIOLATION_HISTORY_CSV
-from src.core.plate_utils import normalize_plate
-from src.core.violation import HISTORY_COLUMNS, find_exempt_note
+from backend.config import DEFAULT_DATABASE_URL, EXEMPT_VEHICLES_CSV, VIOLATION_HISTORY_CSV
+from backend.core.plate_utils import normalize_plate
+from backend.core.violation import HISTORY_COLUMNS, find_exempt_note
 
 logger = logging.getLogger(__name__)
 

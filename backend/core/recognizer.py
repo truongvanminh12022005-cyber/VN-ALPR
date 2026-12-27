@@ -17,16 +17,16 @@ os.environ.setdefault("YOLOv5_AUTOINSTALL", "False")
 
 from ultralytics import YOLO  # noqa: E402
 
-from src.config import (
+from backend.config import (
     DETECTION_CONFIG,
     GENERAL_DETECTOR_MODEL,
     LP_DETECTOR_MODEL,
     OCR_MODEL,
     VENDOR_YOLOV5_DIR,
 )
-from src.core.plate_rules import postprocess_plate
-from src.core.plate_utils import sort_plate_characters
-from src.core.preprocessing import enhance_plate_image
+from backend.core.plate_rules import postprocess_plate
+from backend.core.plate_utils import sort_plate_characters
+from backend.core.preprocessing import enhance_plate_image
 
 logger = logging.getLogger(__name__)
 
