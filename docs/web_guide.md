@@ -20,6 +20,7 @@ DETECTION_CONFIG = {
     "desktop_ocr_conf": 0.60,
     "web_ocr_conf": 0.50,
     "clarity_threshold": 0.70,
+    "review_conf_threshold": 0.70,
     "two_line_aspect_threshold": 0.45,
 }
 
@@ -47,8 +48,9 @@ VIDEO_CONFIG = {
 | `POST` | `/api/save_detection` | Lưu thủ công một kết quả nhận diện vào CSDL (`detection_history`) |
 | `POST` | `/api/manual_capture` | Chụp và ghi nhận biển số hiện tại từ camera khi nhấn phím `Space` |
 | `POST` | `/api/manual_open` | API mô phỏng tín hiệu mở cổng/barie khẩn cấp |
-| `GET` | `/api/review_queue` | Lấy danh sách các ca tin cậy thấp đang chờ duyệt thủ công (`status=pending\|approved\|all`, `limit`) |
+| `GET` | `/api/review_queue` | Lấy danh sách các ca tin cậy thấp đang chờ duyệt thủ công (`status=pending\|approved\|rejected\|all`, `limit`) |
 | `POST` | `/api/review_queue/<id>/approve` | Xác nhận & cập nhật chuỗi biển số chuẩn (`{"plate": "...", "note": "..."}`) và đóng cờ `needs_review` |
+| `POST` | `/api/review_queue/<id>/reject` | Từ chối bản ghi phát hiện nhầm/không đọc được (`{"reason": "..."}`) và đóng cờ `needs_review` |
 | `GET` | `/export_excel` | Xuất toàn bộ bảng `detection_history` ra file Excel (`.xlsx`) |
 | `GET` | `/export_csv` | Xuất toàn bộ bảng `detection_history` ra file CSV tương thích 5 cột chuẩn |
 

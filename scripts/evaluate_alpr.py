@@ -1,9 +1,9 @@
 """Đánh giá định lượng lõi ALPR trên bộ benchmark có nhãn và xuất bảng chỉ số Baseline.
 
-Chỉ số: Detection Recall, CER, Plate-level Exact Match Accuracy và FPS, phân tầng theo
-từng nhóm điều kiện trong `ground_truth.csv`. Quy ước nhãn: xem docs/data_guidelines.md.
+Chỉ số: Detection Precision, Recall, mAP@0.5, CER, Plate-level Exact Match Accuracy và FPS,
+phân tầng theo từng nhóm điều kiện trong `ground_truth.csv`. Xem docs/data_guidelines.md.
 
-    python scripts/evaluate_alpr.py --check-only     # chỉ kiểm tra nhãn, không chạy mô hình
+    python scripts/evaluate_alpr.py --check-only     # chỉ kiểm tra nhãn & chỉ tiêu phân tầng
     python scripts/evaluate_alpr.py                  # chạy trên data/benchmark/
 """
 
@@ -37,8 +37,39 @@ ALLOWED_VALUES = {
 }
 PLATE_TEXT_RE = re.compile(r"[A-Z0-9][A-Z0-9 .\-]*")
 IOU_THRESHOLD = 0.5
+BENCHMARK_QUOTAS = (
+    ("vehicle_type", "oto", 70),
+    ("vehicle_type", "xemay", 70),
+    ("lines", "1", 40),
+    ("lines", "2", 80),
+    ("lighting", "ngay", 80),
+    ("lighting", "dem", 50),
+    ("difficulty", "nghieng", 30),
+    ("difficulty", "mo", 30),
+)
 
 Box = tuple[float, float, float, float]
+
+
+def check_quotas(plates: list[dict]) -> list[dict]:
+    """Đối chiếu số lượng biển thực tế với chỉ tiêu tối thiểu từng tầng của bộ benchmark."""
+    summary: list[dict] = []
+    for column, value, target in BENCHMARK_QUOTAS:
+        count = sum(
+            1
+            for plate in plates
+            if value in (plate["tags"] if column == "difficulty" else (plate[column],))
+        )
+        summary.append(
+            {
+                "column": column,
+                "value": value,
+                "count": count,
+                "target": target,
+                "met": count >= target,
+            }
+        )
+    return summary
 
 
 def read_image(path: Path) -> np.ndarray | None:
@@ -187,16 +218,61 @@ def match_detections(plates: list[dict], detections: list[dict]) -> dict[int, in
     return matched
 
 
-def recognize(recognizer, frame: np.ndarray, plate_conf: float, ocr_conf: float) -> list[dict]:
+def compute_ap50(total_gt: int, scored_matches: list[tuple[float, bool]]) -> float | None:
+    """Tính Average Precision tại IoU >= 0,5 (mAP@0.5 đơn lớp) bằng nội suy toàn điểm."""
+    if total_gt <= 0:
+        return None
+    if not scored_matches:
+        return 0.0
+
+    ordered = sorted(scored_matches, key=lambda item: item[0], reverse=True)
+    precisions: list[float] = []
+    recalls: list[float] = []
+    tp = fp = 0
+    for _, is_tp in ordered:
+        if is_tp:
+            tp += 1
+        else:
+            fp += 1
+        precisions.append(tp / (tp + fp))
+        recalls.append(tp / total_gt)
+
+    mpre = [0.0, *precisions, 0.0]
+    mrec = [0.0, *recalls, 1.0]
+    for idx in range(len(mpre) - 2, -1, -1):
+        mpre[idx] = max(mpre[idx], mpre[idx + 1])
+
+    ap = 0.0
+    for idx in range(1, len(mrec)):
+        if mrec[idx] != mrec[idx - 1]:
+            ap += (mrec[idx] - mrec[idx - 1]) * mpre[idx]
+    return ap
+
+
+def recognize(
+    recognizer,
+    frame: np.ndarray,
+    plate_conf: float,
+    ocr_conf: float,
+    apply_vn_rules: bool = True,
+) -> list[dict]:
     """Chạy trọn luồng phát hiện + OCR cho mọi biển; tọa độ trả về chuẩn hóa 0-1."""
     height, width = frame.shape[:2]
     detections = []
     for det in recognizer.detect_plates(frame, conf_threshold=plate_conf):
         crop = frame[det["ymin"] : det["ymax"], det["xmin"] : det["xmax"]]
-        text, _ = recognizer.read_plate_text(crop, conf_threshold=ocr_conf)
+        try:
+            text, _ = recognizer.read_plate_text(
+                crop,
+                conf_threshold=ocr_conf,
+                apply_vn_rules=apply_vn_rules,
+            )
+        except TypeError:
+            text, _ = recognizer.read_plate_text(crop, conf_threshold=ocr_conf)
         detections.append(
             {
                 "text": normalize_plate(text),
+                "confidence": float(det.get("confidence", 1.0)),
                 "box": (
                     det["xmin"] / width,
                     det["ymin"] / height,
@@ -208,8 +284,15 @@ def recognize(recognizer, frame: np.ndarray, plate_conf: float, ocr_conf: float)
     return detections
 
 
-def evaluate(recognizer, plates: list[dict], plate_conf: float, ocr_conf: float) -> dict:
-    """Điền `detected`/`predicted` cho từng biển và trả về thời gian xử lý (giây) theo ảnh."""
+def evaluate(
+    recognizer,
+    plates: list[dict],
+    plate_conf: float,
+    ocr_conf: float,
+    detections_out: dict[str, list[dict]] | None = None,
+    apply_vn_rules: bool = True,
+) -> dict:
+    """Điền `detected`/`predicted`/`det_conf` cho từng biển và trả về thời gian xử lý theo ảnh."""
     by_image: dict[str, list[dict]] = defaultdict(list)
     for plate in plates:
         by_image[plate["filename"]].append(plate)
@@ -220,19 +303,46 @@ def evaluate(recognizer, plates: list[dict], plate_conf: float, ocr_conf: float)
         if frame is None:
             raise ValueError(f"Không đọc được ảnh: {filename}")
         if not seconds:  # Lần suy luận đầu chậm bất thường nên chạy nháp, không tính vào FPS
-            recognize(recognizer, frame, plate_conf, ocr_conf)
+            recognize(recognizer, frame, plate_conf, ocr_conf, apply_vn_rules=apply_vn_rules)
         start = time.perf_counter()
-        detections = recognize(recognizer, frame, plate_conf, ocr_conf)
+        detections = recognize(
+            recognizer,
+            frame,
+            plate_conf,
+            ocr_conf,
+            apply_vn_rules=apply_vn_rules,
+        )
         seconds[filename] = time.perf_counter() - start
 
         matched = match_detections(image_plates, detections)
+        matched_det_indices = set(matched.values())
         for idx, plate in enumerate(image_plates):
-            plate["detected"] = idx in matched
-            plate["predicted"] = detections[matched[idx]]["text"] if idx in matched else ""
+            if idx in matched:
+                det = detections[matched[idx]]
+                plate["detected"] = True
+                plate["predicted"] = det["text"]
+                plate["det_conf"] = float(det.get("confidence", 1.0))
+            else:
+                plate["detected"] = False
+                plate["predicted"] = ""
+                plate["det_conf"] = None
+
+        if detections_out is not None:
+            detections_out[filename] = [
+                {
+                    "confidence": float(det.get("confidence", 1.0)),
+                    "is_fp": det_idx not in matched_det_indices,
+                }
+                for det_idx, det in enumerate(detections)
+            ]
     return seconds
 
 
-def summarize(plates: list[dict], seconds: dict[str, float]) -> dict:
+def summarize(
+    plates: list[dict],
+    seconds: dict[str, float],
+    detections_by_image: dict[str, list[dict]] | None = None,
+) -> dict:
     """Tính chỉ số cho một nhóm biển (biển bị bỏ sót tính là sai toàn bộ ký tự ở mức e2e)."""
     detected = [plate for plate in plates if plate["detected"]]
     images = {plate["filename"] for plate in plates}
@@ -242,10 +352,26 @@ def summarize(plates: list[dict], seconds: dict[str, float]) -> dict:
         wrong = sum(levenshtein_distance(plate["text"], plate["predicted"]) for plate in group)
         return wrong / total if total else None
 
+    precision: float | None = None
+    ap50: float | None = None
+    if detections_by_image is not None:
+        scored_matches: list[tuple[float, bool]] = [
+            (float(plate.get("det_conf", 1.0)), True) for plate in detected
+        ]
+        for filename in images:
+            for det in detections_by_image.get(filename, ()):
+                if det.get("is_fp"):
+                    scored_matches.append((float(det.get("confidence", 1.0)), False))
+        total_preds = len(scored_matches)
+        precision = (len(detected) / total_preds) if total_preds > 0 else None
+        ap50 = compute_ap50(len(plates), scored_matches)
+
     return {
         "images": len(images),
         "plates": len(plates),
+        "precision": precision,
         "recall": len(detected) / len(plates),
+        "map50": ap50,
         "cer_ocr": cer(detected),
         "cer_e2e": cer(plates),
         "exact": sum(plate["predicted"] == plate["text"] for plate in plates) / len(plates),
@@ -253,9 +379,13 @@ def summarize(plates: list[dict], seconds: dict[str, float]) -> dict:
     }
 
 
-def summarize_groups(plates: list[dict], seconds: dict[str, float]) -> list[tuple[str, dict]]:
+def summarize_groups(
+    plates: list[dict],
+    seconds: dict[str, float],
+    detections_by_image: dict[str, list[dict]] | None = None,
+) -> list[tuple[str, dict]]:
     """Tính chỉ số cho toàn bộ và cho từng giá trị điều kiện có trong dữ liệu."""
-    results = [("Tất cả", summarize(plates, seconds))]
+    results = [("Tất cả", summarize(plates, seconds, detections_by_image=detections_by_image))]
     for column, values in ALLOWED_VALUES.items():
         for value in values:
             group = [
@@ -264,7 +394,12 @@ def summarize_groups(plates: list[dict], seconds: dict[str, float]) -> list[tupl
                 if value in (plate["tags"] if column == "difficulty" else (plate[column],))
             ]
             if group:
-                results.append((f"{column}={value}", summarize(group, seconds)))
+                results.append(
+                    (
+                        f"{column}={value}",
+                        summarize(group, seconds, detections_by_image=detections_by_image),
+                    )
+                )
     return results
 
 
@@ -275,12 +410,14 @@ def format_table(results: list[tuple[str, dict]]) -> str:
         return "N/A" if value is None else f"{value:.1%}"
 
     lines = [
-        "| Nhóm | Ảnh | Biển | Detection Recall | CER (OCR) | CER (e2e) | Exact Match | FPS |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Nhóm | Ảnh | Biển | Precision | Recall | mAP@0.5 | CER (OCR) | CER (e2e) "
+        "| Exact Match | FPS |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name, item in results:
         lines.append(
-            f"| {name} | {item['images']} | {item['plates']} | {percent(item['recall'])} "
+            f"| {name} | {item['images']} | {item['plates']} | {percent(item['precision'])} "
+            f"| {percent(item['recall'])} | {percent(item['map50'])} "
             f"| {percent(item['cer_ocr'])} | {percent(item['cer_e2e'])} "
             f"| {percent(item['exact'])} | {item['fps']:.1f} |"
         )
@@ -310,6 +447,11 @@ def main() -> int:
     parser.add_argument("--plate-conf", type=float, default=DETECTION_CONFIG["web_plate_conf"])
     parser.add_argument("--ocr-conf", type=float, default=DETECTION_CONFIG["web_ocr_conf"])
     parser.add_argument("--check-only", action="store_true", help="Chỉ kiểm tra nhãn")
+    parser.add_argument(
+        "--no-vn-rules",
+        action="store_true",
+        help="Tắt hậu xử lý luật biển số VN khi đo OCR (so sánh trước/sau)",
+    )
     args = parser.parse_args()
 
     plates, errors, warnings = load_ground_truth(args.data_dir)
@@ -326,6 +468,14 @@ def main() -> int:
     for column in ALLOWED_VALUES:
         values = [t for p in plates for t in (p["tags"] if column == "difficulty" else [p[column]])]
         print(f"  {column}: {dict(Counter(values))}")
+    quotas = check_quotas(plates)
+    missing = [q for q in quotas if not q["met"]]
+    if missing:
+        print("⚠️ Chưa đủ chỉ tiêu tối thiểu ở các tầng:")
+        for item in missing:
+            print(f"  - {item['column']}={item['value']}: {item['count']}/{item['target']}")
+    else:
+        print("✅ Đạt đủ toàn bộ chỉ tiêu tối thiểu các tầng benchmark.")
     if args.check_only:
         return 0
 
@@ -333,16 +483,26 @@ def main() -> int:
 
     from src.core.recognizer import PlateRecognizer
 
-    seconds = evaluate(PlateRecognizer(), plates, args.plate_conf, args.ocr_conf)
+    detections_by_image: dict[str, list[dict]] = {}
+    seconds = evaluate(
+        PlateRecognizer(),
+        plates,
+        args.plate_conf,
+        args.ocr_conf,
+        detections_out=detections_by_image,
+        apply_vn_rules=not args.no_vn_rules,
+    )
     device = torch.cuda.get_device_name(0) if torch.cuda.is_available() else platform.processor()
     boxed = sum(plate["box"] is not None for plate in plates)
     report = (
         f"# Baseline VN-ALPR ({time.strftime('%Y-%m-%d')})\n\n"
         f"- Dữ liệu: {image_count} ảnh, {len(plates)} biển "
         f"({boxed} biển có khung nhãn, khớp khi IoU >= {IOU_THRESHOLD})\n"
-        f"- Ngưỡng: plate_conf={args.plate_conf}, ocr_conf={args.ocr_conf}\n"
+        f"- Ngưỡng: plate_conf={args.plate_conf}, ocr_conf={args.ocr_conf}, "
+        f"vn_rules={not args.no_vn_rules}\n"
         f"- Thiết bị: {device}, torch {torch.__version__}\n\n"
-        f"{format_table(summarize_groups(plates, seconds))}\n\n"
+        f"{format_table(summarize_groups(plates, seconds, detections_by_image))}\n\n"
+        "Precision và mAP@0.5 tính trên các khung phát hiện tại IoU >= 0,5. "
         "CER (OCR) chỉ tính trên biển đã phát hiện được; CER (e2e) và Exact Match tính trên mọi "
         "biển, biển bỏ sót coi như sai toàn bộ. FPS gồm phát hiện + OCR, không gồm đọc file.\n"
     )

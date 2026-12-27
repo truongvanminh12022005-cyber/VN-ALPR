@@ -33,6 +33,7 @@ from src.config import (
 )
 from src.core.database import DatabaseManager, DetectionHistory, resolve_database_url
 from src.core.recognizer import PlateRecognizer
+from src.core.tracker import MultiFramePlateTracker
 from src.core.violation import compute_history_stats
 from src.web.services import (
     analyze_image_file,
@@ -118,6 +119,8 @@ def create_app(
         "recognizer": recognizer,
         "camera": None,
         "is_running": True,
+        "tracker": MultiFramePlateTracker(),
+        "frame_idx": 0,
         "current_status": {
             "plate": "---",
             "status": "Đang chờ...",
@@ -166,6 +169,7 @@ def create_app(
             if not success:
                 break
 
+            state["frame_idx"] += 1
             processed = process_realtime_frame(
                 recognizer=rec,
                 frame=frame,
@@ -174,6 +178,8 @@ def create_app(
                 db=db_manager,
                 upload_dir=upload_dir,
                 review_cooldown_sec=3.0,
+                tracker=state["tracker"],
+                frame_idx=state["frame_idx"],
             )
             ok, buffer = cv2.imencode(".jpg", processed)
             if not ok:
@@ -206,6 +212,8 @@ def create_app(
     @app.route("/stop_realtime")
     def stop_realtime():
         state["is_running"] = False
+        state["tracker"] = MultiFramePlateTracker()
+        state["frame_idx"] = 0
         if state["camera"] is not None:
             state["camera"].release()
             state["camera"] = None
@@ -286,6 +294,14 @@ def create_app(
                 if result["crop_filename"]
                 else None
             )
+            formatted_plates: list[dict] = []
+            for item in result.get("plates", []):
+                entry = item.copy()
+                item_crop = entry.pop("crop_filename", None)
+                entry["crop_url"] = (
+                    url_for("static", filename=f"uploads/{item_crop}") if item_crop else None
+                )
+                formatted_plates.append(entry)
             return render_template(
                 "upload_result.html",
                 plate=result["raw_plate"] or "Không rõ",
@@ -294,6 +310,10 @@ def create_app(
                 clarity=result["clarity"],
                 image_url=url_for("static", filename=f"uploads/{result['result_filename']}"),
                 crop_url=crop_url,
+                plates=formatted_plates,
+                total_plates=result.get("total_plates", len(formatted_plates)),
+                needs_review=result.get("needs_review", False),
+                review_count=result.get("review_count", 0),
             )
         except Exception:
             logger.exception("Lỗi xử lý ảnh tại /upload_image")
@@ -601,12 +621,12 @@ def create_app(
     @app.route("/api/review_queue", methods=["GET"])
     def api_review_queue():
         status_filter = (request.args.get("status") or "pending").strip().lower()
-        if status_filter not in {"pending", "approved", "all"}:
+        if status_filter not in {"pending", "approved", "rejected", "all"}:
             return (
                 jsonify(
                     {
                         "success": False,
-                        "message": "Tham số status chỉ nhận: pending, approved hoặc all",
+                        "message": "Tham số status chỉ nhận: pending, approved, rejected hoặc all",
                     }
                 ),
                 400,
@@ -673,6 +693,32 @@ def create_app(
             {
                 "success": True,
                 "message": f"Đã duyệt và cập nhật biển số {updated.reviewed_plate}.",
+                "item": serialize_review_item(updated),
+            }
+        )
+
+    @app.route("/api/review_queue/<int:record_id>/reject", methods=["POST"])
+    def api_reject_review_item(record_id: int):
+        data = request.get_json(silent=True) or {}
+        reason = data.get("reason") or data.get("note")
+        reason_str = str(reason).strip() if reason is not None else None
+
+        updated = db_manager.reject_review_item(record_id=record_id, reason=reason_str)
+        if updated is None:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "message": f"Không tìm thấy bản ghi hàng đợi #{record_id}.",
+                    }
+                ),
+                404,
+            )
+
+        return jsonify(
+            {
+                "success": True,
+                "message": f"Đã từ chối bản ghi hàng đợi #{record_id}.",
                 "item": serialize_review_item(updated),
             }
         )

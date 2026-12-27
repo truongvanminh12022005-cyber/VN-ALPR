@@ -1,0 +1,197 @@
+{
+  "version": "2025.07",
+  "legal_basis": [
+    "Thong tu 79/2024/TT-BCA",
+    "QCVN 08:2024/BCA",
+    "Thong tu 51/2025/TT-BCA"
+  ],
+  "province_codes": [
+    "11", "12", "14", "15", "16", "17", "18", "19",
+    "20", "21", "22", "23", "24", "25", "26", "27", "28", "29",
+    "30", "31", "32", "33", "34", "35", "36", "37", "38", "39",
+    "40", "41", "43", "47", "48", "49",
+    "50", "51", "52", "53", "54", "55", "56", "57", "58", "59",
+    "60", "61", "62", "63", "64", "65", "66", "67", "68", "69",
+    "70", "71", "72", "73", "74", "75", "76", "77", "78", "79",
+    "80", "81", "82", "83", "84", "85", "86", "88", "89",
+    "90", "92", "93", "94", "95", "97", "98", "99"
+  ],
+  "civil_series_letters": "ABCDEFGHKLMNPSTUVXYZ",
+  "blue_series_letters": "ABCDEFGHKLM",
+  "special_series": ["RM", "CD", "HC", "KT", "LD", "MD", "DA", "MK", "TD"],
+  "foreign_series": ["NG", "QT", "CV", "NN"],
+  "confusion_to_digit": {
+    "O": "0",
+    "D": "0",
+    "Q": "0",
+    "I": "1",
+    "L": "1",
+    "Z": "2",
+    "S": "5",
+    "G": "6",
+    "B": "8"
+  },
+  "confusion_to_letter": {
+    "0": "D",
+    "1": "L",
+    "2": "Z",
+    "5": "S",
+    "6": "G",
+    "8": "B"
+  },
+  "formats": [
+    {
+      "name": "oto_5",
+      "description": "O to bien 5 so (TT 79/2024)",
+      "length": 8,
+      "prefix_length": 3,
+      "has_province": true,
+      "slot_pattern": "DDCDDDDD",
+      "pattern": "^\\d{2}[ABCDEFGHKLMNPSTUVXYZ]\\d{5}$",
+      "display_regex": "^(\\d{2}[A-Z])(\\d{3})(\\d{2})$",
+      "display_format": "\\1-\\2.\\3"
+    },
+    {
+      "name": "special_5",
+      "description": "Bien chuyen biet 2 chu cai (RM, CD, HC, KT, LD, MD...) 5 so",
+      "length": 9,
+      "prefix_length": 4,
+      "has_province": true,
+      "slot_pattern": "DDAADDDDD",
+      "fixed_slice": {
+        "start": 2,
+        "end": 4,
+        "values": ["RM", "CD", "HC", "KT", "LD", "MD", "DA", "MK", "TD"]
+      },
+      "pattern": "^\\d{2}(?:RM|CD|HC|KT|LD|MD|DA|MK|TD)\\d{5}$",
+      "display_regex": "^(\\d{2}[A-Z]{2})(\\d{3})(\\d{2})$",
+      "display_format": "\\1-\\2.\\3"
+    },
+    {
+      "name": "xemay_alnum_5",
+      "description": "Xe may seri chu + so, 5 so",
+      "length": 9,
+      "prefix_length": 4,
+      "has_province": true,
+      "slot_pattern": "DDCNDDDDD",
+      "pattern": "^\\d{2}[ABCDEFGHKLMNPSTUVXYZ][1-9]\\d{5}$",
+      "display_regex": "^(\\d{2})([A-Z][1-9])(\\d{3})(\\d{2})$",
+      "display_format": "\\1-\\2 \\3.\\4"
+    },
+    {
+      "name": "xemay_2letter_5",
+      "description": "Xe may seri 2 chu cai, 5 so (TT 79/2024)",
+      "length": 9,
+      "prefix_length": 4,
+      "has_province": true,
+      "slot_pattern": "DDCCDDDDD",
+      "pattern": "^\\d{2}[ABCDEFGHKLMNPSTUVXYZ]{2}\\d{5}$",
+      "display_regex": "^(\\d{2})([A-Z]{2})(\\d{3})(\\d{2})$",
+      "display_format": "\\1-\\2 \\3.\\4"
+    },
+    {
+      "name": "ngoai_giao_oto",
+      "description": "O to ngoai giao / to chuc quoc te / nuoc ngoai (NG, QT, CV, NN)",
+      "length": 9,
+      "prefix_length": 5,
+      "has_province": true,
+      "slot_pattern": "DDDDDAADD",
+      "fixed_slice": {
+        "start": 5,
+        "end": 7,
+        "values": ["NG", "QT", "CV", "NN"]
+      },
+      "pattern": "^\\d{2}\\d{3}(?:NG|QT|CV|NN)\\d{2}$",
+      "display_regex": "^(\\d{2})(\\d{3})([A-Z]{2})(\\d{2})$",
+      "display_format": "\\1-\\2-\\3-\\4"
+    },
+    {
+      "name": "ngoai_giao_xemay",
+      "description": "Mo to ngoai giao / to chuc quoc te / nuoc ngoai (NG, QT, CV, NN)",
+      "length": 10,
+      "prefix_length": 5,
+      "has_province": true,
+      "slot_pattern": "DDDDDAADDD",
+      "fixed_slice": {
+        "start": 5,
+        "end": 7,
+        "values": ["NG", "QT", "CV", "NN"]
+      },
+      "pattern": "^\\d{2}\\d{3}(?:NG|QT|CV|NN)\\d{3}$",
+      "display_regex": "^(\\d{2})(\\d{3})([A-Z]{2})(\\d{3})$",
+      "display_format": "\\1-\\2-\\3-\\4"
+    },
+    {
+      "name": "special_4",
+      "description": "Bien chuyen biet 2 chu cai 4 so",
+      "length": 8,
+      "prefix_length": 4,
+      "has_province": true,
+      "slot_pattern": "DDAADDDD",
+      "fixed_slice": {
+        "start": 2,
+        "end": 4,
+        "values": ["RM", "CD", "HC", "KT", "LD", "MD", "DA", "MK", "TD"]
+      },
+      "pattern": "^\\d{2}(?:RM|CD|HC|KT|LD|MD|DA|MK|TD)\\d{4}$",
+      "display_regex": "^(\\d{2}[A-Z]{2})(\\d{4})$",
+      "display_format": "\\1-\\2"
+    },
+    {
+      "name": "xemay_2letter_4",
+      "description": "Xe may seri 2 chu cai, 4 so",
+      "length": 8,
+      "prefix_length": 4,
+      "has_province": true,
+      "slot_pattern": "DDCCDDDD",
+      "pattern": "^\\d{2}[ABCDEFGHKLMNPSTUVXYZ]{2}\\d{4}$",
+      "display_regex": "^(\\d{2})([A-Z]{2})(\\d{4})$",
+      "display_format": "\\1-\\2 \\3"
+    },
+    {
+      "name": "xemay_alnum_4",
+      "description": "Xe may seri chu + so, 4 so (luu hanh chuyen tiep)",
+      "length": 8,
+      "prefix_length": 4,
+      "has_province": true,
+      "slot_pattern": "DDCNDDDD",
+      "pattern": "^\\d{2}[ABCDEFGHKLMNPSTUVXYZ][1-9]\\d{4}$",
+      "display_regex": "^(\\d{2})([A-Z][1-9])(\\d{4})$",
+      "display_format": "\\1-\\2 \\3"
+    },
+    {
+      "name": "oto_4",
+      "description": "O to bien 4 so (luu hanh chuyen tiep)",
+      "length": 7,
+      "prefix_length": 3,
+      "has_province": true,
+      "slot_pattern": "DDCDDDD",
+      "pattern": "^\\d{2}[ABCDEFGHKLMNPSTUVXYZ]\\d{4}$",
+      "display_regex": "^(\\d{2}[A-Z])(\\d{4})$",
+      "display_format": "\\1-\\2"
+    },
+    {
+      "name": "oto_3",
+      "description": "O to bien 3 so rat cu (tat mac dinh de tranh nhan nham bien 4-5 so bi mat ky tu)",
+      "enabled": false,
+      "length": 6,
+      "prefix_length": 3,
+      "has_province": true,
+      "slot_pattern": "DDCDDD",
+      "pattern": "^\\d{2}[ABCDEFGHKLMNPSTUVXYZ]\\d{3}$",
+      "display_regex": "^(\\d{2}[A-Z])(\\d{3})$",
+      "display_format": "\\1-\\2"
+    },
+    {
+      "name": "quan_doi",
+      "description": "Bien so quan doi (2 chu cai don vi + 4 so)",
+      "length": 6,
+      "prefix_length": 2,
+      "has_province": false,
+      "slot_pattern": "AADDDD",
+      "pattern": "^[A-Z]{2}\\d{4}$",
+      "display_regex": "^([A-Z]{2})(\\d{4})$",
+      "display_format": "\\1-\\2"
+    }
+  ]
+}
