@@ -2,20 +2,22 @@
 
 ## 1. Tổng quan chức năng
 
-Phân hệ Web (`backend/web/` và `frontend/`) cung cấp giao diện quản lý trực quan hoàn toàn trên trình duyệt cho hệ thống Nhận diện Biển số xe Việt Nam & Phát hiện Vi phạm Giao thông:
+Phân hệ Web (`src/web/`) cung cấp giao diện quản lý trực quan qua trình duyệt cho hệ thống Nhận diện Biển số xe Việt Nam & Phát hiện Vi phạm Giao thông:
 
-- **Giám sát Camera Realtime (`/`, `/realtime`):** Stream luồng MJPEG từ camera qua `/video_feed`, tự động phát hiện đa biển số, theo dõi & bỏ phiếu đa khung hình và cập nhật trạng thái mỗi giây.
-- **Nhận diện Ảnh tĩnh (`/upload_image`):** Hỗ trợ kéo-thả ảnh (`PNG`, `JPG`, `JPEG`), hậu xử lý theo luật biển số VN (`data/vn_plate_rules.json`), đánh giá độ rõ (`Rõ` / `Mờ`), phân loại phương tiện (`Xe máy`, `Ô tô`, `Xe bus`), kiểm tra danh sách xe miễn phạt và cảnh báo vi phạm.
-- **Phân tích Video (`/upload_video`):** Hỗ trợ `MP4`, `AVI`, `MOV` (tối đa 500 MB), tối ưu tốc độ bằng `frame_skip`, theo dõi biển số 2 tầng kết hợp bỏ phiếu đa số có trọng số (`backend/core/tracker.py`), xuất video kết quả kèm metadata overlay `<canvas>` và tự động đưa ca mờ/không đọc được vào hàng đợi duyệt.
-- **Lịch sử & Thống kê (`/history`, `/stats`, `/export_excel`, `/export_csv`):** Quản lý nhật ký phát hiện từ CSDL SQLAlchemy (`data/outputs/vn_alpr.db`), vẽ biểu đồ tỷ lệ hợp lệ/vi phạm và xuất báo cáo Excel (`.xlsx`) / CSV.
+- **Giám sát Camera Realtime (`/`, `/realtime`):** Stream luồng MJPEG từ camera qua `/video_feed`, tự động phát hiện biển số và cập nhật trạng thái mỗi giây.
+- **Nhận diện Ảnh tĩnh (`/upload_image`):** Hỗ trợ kéo-thả ảnh (`PNG`, `JPG`, `JPEG`), đánh giá độ rõ (`Rõ` / `Mờ`), phân loại phương tiện (`Xe máy`, `Ô tô`, `Xe bus`), kiểm tra danh sách xe miễn phạt và cảnh báo vi phạm.
+- **Phân tích Video (`/upload_video`):** Hỗ trợ `MP4`, `AVI`, `MOV` (tối đa 500 MB), tối ưu tốc độ bằng `frame_skip`, gom nhóm biển số trùng qua nhiều frame bằng khoảng cách Levenshtein, xuất video kết quả kèm overlay bounding box theo thời gian thực trên `<canvas>`.
+- **Lịch sử & Thống kê (`/history`, `/stats`, `/export_excel`):** Quản lý nhật ký phát hiện từ `data/lich_su_vi_pham.csv`, vẽ biểu đồ tỷ lệ hợp lệ/vi phạm và xuất báo cáo Excel (`.xlsx`).
 
-## 2. Cấu hình xử lý (`backend/config.py`)
+## 2. Cấu hình xử lý (`src/config.py`)
 
-Các ngưỡng nhận diện và xử lý video được quản lý tập trung tại `backend/config.py`:
+Các ngưỡng nhận diện và xử lý video được quản lý tập trung tại `src/config.py`:
 
 ```python
 DETECTION_CONFIG = {
+    "desktop_plate_conf": 0.50,
     "web_plate_conf": 0.60,
+    "desktop_ocr_conf": 0.60,
     "web_ocr_conf": 0.50,
     "clarity_threshold": 0.70,
     "review_conf_threshold": 0.70,
@@ -54,8 +56,7 @@ VIDEO_CONFIG = {
 
 ## 4. Lưu trữ dữ liệu & nhật ký
 
-- Tầng CSDL SQLAlchemy 2.0 (`backend/core/database.py`): mặc định dùng SQLite tại `data/outputs/vn_alpr.db`, đổi sang PostgreSQL qua biến môi trường `DATABASE_URL` với 2 bảng `detection_history` và `exempt_vehicles`.
-- Quy tắc biển số cấu hình động: `data/vn_plate_rules.json`.
+- Tầng CSDL SQLAlchemy 2.0 (`src/core/database.py`): mặc định dùng SQLite tại `data/vn_alpr.db`, đổi sang PostgreSQL qua biến môi trường `DATABASE_URL` với 2 bảng `detection_history` và `exempt_vehicles`.
 - Dữ liệu mẫu & tương thích CSV: `data/xe_mien_phat.csv` (`bien_so,ghi_chu`) và `data/lich_su_vi_pham.csv` (`ThoiGian,BienSo,HanhDong,DoiTuong,GhiChu`).
-- File tải lên và ảnh cắt tạm thời: `frontend/static/uploads/` (đã được cấu hình bỏ qua trong `.gitignore`).
-- File log hệ thống: `data/outputs/logs/app.log`.
+- File tải lên và ảnh cắt tạm thời: `src/web/static/uploads/` (đã được cấu hình bỏ qua trong `.gitignore`).
+- File log hệ thống: `logs/app.log`.

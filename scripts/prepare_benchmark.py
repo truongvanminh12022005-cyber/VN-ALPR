@@ -19,8 +19,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from backend.config import DATA_DIR, GENERAL_DETECTOR_MODEL  # noqa: E402
 from scripts.evaluate_alpr import read_image  # noqa: E402
+from src.config import DATA_DIR, GENERAL_DETECTOR_MODEL  # noqa: E402
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 HEAD_RATIO = 1 / 3  # Phần trên của khung người được làm mờ (đầu, mũ bảo hiểm, vai)
@@ -82,7 +82,7 @@ def main() -> int:
         known[path.name] = difference_hash(read_image(path))
         next_index = max(next_index, int(path.stem.removeprefix("bm_")) + 1)
 
-    from backend.core.recognizer import load_local_yolov5
+    from src.core.recognizer import load_local_yolov5
 
     detector = load_local_yolov5(GENERAL_DETECTOR_MODEL)
     detector.classes = [0]  # Chỉ lấy lớp "person" của COCO

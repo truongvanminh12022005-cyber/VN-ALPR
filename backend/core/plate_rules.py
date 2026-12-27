@@ -15,7 +15,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from backend.config import VN_PLATE_RULES_JSON
+from src.config import VN_PLATE_RULES_JSON
 
 
 @functools.lru_cache(maxsize=8)

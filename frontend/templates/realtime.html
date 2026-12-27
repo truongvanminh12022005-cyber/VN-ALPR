@@ -30,7 +30,7 @@
                 <input type="file" id="file-input" style="display: none;" accept=".mp4,.avi,.mov">
                 <button class="btn btn-success w-100" onclick="startRealtime()">▶️ Run</button>
                 <button class="btn btn-warning w-100" onclick="stopRealtime()">⏹️ Stop</button>
-                <button class="btn btn-danger w-100" onclick="goHome()">🏠 Về Trang Chủ</button>
+                <button class="btn btn-danger w-100" onclick="exitApp()">🚪 Exit</button>
             </div>
             
             <!-- Video chính giữa -->
@@ -82,7 +82,7 @@
             fetch('/stop_realtime');
         }
 
-        function goHome() {
+        function exitApp() {
             window.location.href = '/';
         }
 

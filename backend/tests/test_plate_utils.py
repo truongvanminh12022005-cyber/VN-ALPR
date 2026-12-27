@@ -2,7 +2,7 @@
 
 import unittest
 
-from backend.core.plate_utils import (
+from src.core.plate_utils import (
     classify_vehicle_by_plate_box,
     find_canonical_plate,
     is_valid_plate_char,

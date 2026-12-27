@@ -7,7 +7,6 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from backend.config import SAMPLES_DIR
 from scripts.evaluate_alpr import (
     COLUMNS,
     check_quotas,
@@ -20,6 +19,7 @@ from scripts.evaluate_alpr import (
     summarize_groups,
 )
 from scripts.prepare_benchmark import difference_hash, find_duplicate, pixelate_heads
+from src.config import SAMPLES_DIR
 
 HEADER = ",".join(COLUMNS)
 

@@ -17,16 +17,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 IGNORED_DIRS = {
-    ".git",
-    ".venv",
-    "venv",
-    "env",
-    "__pycache__",
-    "vendor",
-    "logs",
-    "outputs",
-    ".github",
-    "benchmark",
+    ".git", ".venv", "venv", "env", "__pycache__", "vendor", "logs", ".github", "benchmark"
 }
 SNAKE_CASE_PY_RE = re.compile(r"^[a-z][a-z0-9_]*\.py$|^__init__\.py$")
 PERSONAL_PATH_RE = re.compile(r"""(?:[A-Za-z]:\\Users\\|/Users/|/home/)[^\s"'`]+""")
@@ -67,25 +58,21 @@ def check_structure_and_security(root: Path = PROJECT_ROOT) -> list[str]:
         # 1. Chặn file log, file rác hệ điều hành và ảnh tải lên tạm thời
         if path.suffix.lower() == ".log" or path.name in {".DS_Store", "Thumbs.db"}:
             errors.append(f"[Structure] Không được commit file tạm/log: {rel_posix}")
-        if rel_posix.startswith("frontend/static/uploads/") and path.name != ".gitkeep":
+        if rel_posix.startswith("src/web/static/uploads/") and path.name != ".gitkeep":
             errors.append(f"[Structure] Không được commit file upload tạm: {rel_posix}")
 
         # 2. Quy ước đặt tên file Python (snake_case)
-        if path.suffix == ".py" and rel.parts[0] in {"backend", "scripts"}:
+        if path.suffix == ".py" and rel.parts[0] in {"src", "tests", "scripts"}:
             if not SNAKE_CASE_PY_RE.match(path.name):
                 errors.append(
                     f"[Naming] File Python phải đặt theo chuẩn snake_case: {rel_posix}"
                 )
 
-        # 3. Chặn file nhị phân dung lượng lớn ngoài thư mục backend/models/
-        if (
-            not rel_posix.startswith("backend/models/")
-            and path.stat().st_size > MAX_NON_MODEL_FILE_BYTES
-        ):
+        # 3. Chặn file nhị phân dung lượng lớn ngoài thư mục models/
+        if rel.parts[0] != "models" and path.stat().st_size > MAX_NON_MODEL_FILE_BYTES:
             size_mb = path.stat().st_size / (1024 * 1024)
             errors.append(
-                f"[Structure] File vượt quá 5MB nằm ngoài backend/models/ "
-                f"({size_mb:.1f}MB): {rel_posix}"
+                f"[Structure] File vượt quá 5MB nằm ngoài models/ ({size_mb:.1f}MB): {rel_posix}"
             )
 
         # 4. Quét đường dẫn cá nhân viết cứng & thông tin nhạy cảm trong mã nguồn
@@ -106,17 +93,15 @@ def check_structure_and_security(root: Path = PROJECT_ROOT) -> list[str]:
 
 
 def check_backend(root: Path = PROJECT_ROOT) -> list[str]:
-    """Kiểm tra cú pháp Python, phân tầng kiến trúc core/web và lỗi thực thi nguy hiểm."""
+    """Kiểm tra cú pháp Python, phân tầng kiến trúc core/web/desktop và lỗi thực thi nguy hiểm."""
     errors: list[str] = []
     py_files: list[Path] = []
-    for folder in ("backend", "scripts"):
+    if (root / "main.py").is_file():
+        py_files.append(root / "main.py")
+    for folder in ("src", "tests", "scripts"):
         target = root / folder
         if target.is_dir():
-            for path in sorted(target.rglob("*.py")):
-                rel_parts = path.relative_to(root).parts
-                if any(part in IGNORED_DIRS for part in rel_parts):
-                    continue
-                py_files.append(path)
+            py_files.extend(sorted(target.rglob("*.py")))
 
     for path in py_files:
         rel_posix = path.relative_to(root).as_posix()
@@ -137,22 +122,22 @@ def check_backend(root: Path = PROJECT_ROOT) -> list[str]:
                     f"{rel_posix}:{node.lineno}"
                 )
 
-            # Kiểm tra kiến trúc: backend/core không được phụ thuộc ngược vào tầng web/UI
-            if rel_posix.startswith("backend/core/"):
+            # Kiểm tra kiến trúc: src/core không được phụ thuộc ngược vào giao diện web/desktop
+            if rel_posix.startswith("src/core/"):
                 imported_modules: list[str] = []
                 if isinstance(node, ast.Import):
                     imported_modules = [alias.name for alias in node.names]
                 elif isinstance(node, ast.ImportFrom) and node.module:
                     imported_modules = [node.module]
                 for mod in imported_modules:
-                    if mod.startswith(("backend.web", "frontend", "flask", "tkinter")):
+                    if mod.startswith(("src.web", "src.desktop", "flask", "tkinter")):
                         errors.append(
                             f"[Backend] Vi phạm tách tầng: {rel_posix}:{node.lineno} "
                             f"không được import '{mod}'"
                         )
 
             # Không để cứng debug=True trong app.run() của Web server
-            if rel_posix.startswith("backend/web/") and isinstance(node, ast.Call):
+            if rel_posix.startswith("src/web/") and isinstance(node, ast.Call):
                 if isinstance(node.func, ast.Attribute) and node.func.attr == "run":
                     for kw in node.keywords:
                         if (
@@ -171,9 +156,9 @@ def check_backend(root: Path = PROJECT_ROOT) -> list[str]:
 def check_frontend(root: Path = PROJECT_ROOT) -> list[str]:
     """Kiểm tra cú pháp Jinja2, chuẩn HTML5, khớp DOM ID và đường dẫn API trong templates."""
     errors: list[str] = []
-    templates_dir = root / "frontend" / "templates"
+    templates_dir = root / "src" / "web" / "templates"
     if not templates_dir.is_dir():
-        return ["[Frontend] Không tìm thấy thư mục templates: frontend/templates"]
+        return ["[Frontend] Không tìm thấy thư mục templates: src/web/templates"]
 
     try:
         from jinja2 import Environment, TemplateSyntaxError
@@ -184,7 +169,7 @@ def check_frontend(root: Path = PROJECT_ROOT) -> list[str]:
     jinja_env = Environment() if Environment is not None else None
     html_files = sorted(templates_dir.glob("*.html"))
     if not html_files:
-        return ["[Frontend] Không có file HTML nào trong frontend/templates"]
+        return ["[Frontend] Không có file HTML nào trong src/web/templates"]
 
     for path in html_files:
         rel_posix = path.relative_to(root).as_posix()
@@ -294,22 +279,22 @@ def check_data_and_models(root: Path = PROJECT_ROOT) -> list[str]:
             if sample.stat().st_size == 0:
                 errors.append(f"[Data] Ảnh mẫu bị rỗng 0 byte: data/samples/{sample.name}")
 
-    # 4. Kiểm tra các file trọng số AI (.pt) chỉ tập trung tại backend/models/ và không bị rỗng
-    models_dir = root / "backend" / "models"
+    # 4. Kiểm tra các file trọng số AI (.pt) chỉ tập trung tại models/ và không bị rỗng
+    models_dir = root / "models"
     for model_name in REQUIRED_MODELS:
         model_path = models_dir / model_name
         if not model_path.is_file():
-            errors.append(f"[Models] Thiếu file trọng số bắt buộc: backend/models/{model_name}")
+            errors.append(f"[Models] Thiếu file trọng số bắt buộc: models/{model_name}")
         elif model_path.stat().st_size == 0:
-            errors.append(f"[Models] File trọng số bị rỗng 0 byte: backend/models/{model_name}")
+            errors.append(f"[Models] File trọng số bị rỗng 0 byte: models/{model_name}")
 
     for pt_file in _iter_project_files(root):
         if pt_file.suffix.lower() == ".pt":
-            rel_posix = pt_file.relative_to(root).as_posix()
-            if not rel_posix.startswith("backend/models/"):
+            rel = pt_file.relative_to(root)
+            if rel.parts[0] != "models":
                 errors.append(
-                    "[Models] Phát hiện file mô hình (.pt) nằm ngoài thư mục backend/models/: "
-                    f"{rel_posix}"
+                    "[Models] Phát hiện file mô hình (.pt) nằm ngoài thư mục models/: "
+                    f"{rel.as_posix()}"
                 )
 
     return errors

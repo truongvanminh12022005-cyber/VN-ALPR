@@ -13,8 +13,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
-from backend.config import VIDEO_CONFIG
-from backend.core.plate_rules import load_plate_rules, postprocess_plate
+from src.config import VIDEO_CONFIG
+from src.core.plate_rules import load_plate_rules, postprocess_plate
 
 Box = tuple[float, float, float, float]
 

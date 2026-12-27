@@ -1,32 +1,30 @@
-"""Điểm chạy chính của hệ thống Web Nhận diện Biển số xe Việt Nam (VN-ALPR).
+"""Điểm chạy chính của hệ thống Nhận diện Biển số xe Việt Nam.
 
 Cách chạy:
-  - Khởi chạy Web server (Flask): python backend/main.py
-  - Tùy chỉnh host/port: python backend/main.py --host 0.0.0.0 --port 5000
+  - Giao diện Desktop (mặc định): python main.py
+  - Giao diện Web Quản trị (Flask): python main.py --web
 """
 
-from __future__ import annotations
-
 import argparse
-import sys
-from pathlib import Path
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
 
 def parse_args() -> argparse.Namespace:
-    """Phân tích tham số dòng lệnh khởi chạy Web server VN-ALPR."""
+    """Phân tích tham số dòng lệnh để chọn chế độ chạy Desktop hoặc Web."""
     parser = argparse.ArgumentParser(
         description=(
-            "VN-ALPR — Hệ thống Web Nhận diện Biển số xe Việt Nam & Giám sát Vi phạm Giao thông"
+            "VN-ALPR — Hệ thống Nhận diện Biển số xe Việt Nam & Phát hiện Vi phạm Giao thông"
         )
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("desktop", "web"),
+        default="desktop",
+        help="Chế độ giao diện cần khởi chạy (mặc định: desktop).",
     )
     parser.add_argument(
         "--web",
         action="store_true",
-        help="Giữ tương thích lệnh cũ (hệ thống luôn khởi chạy ở chế độ Web server).",
+        help="Phím tắt khởi chạy nhanh giao diện Web Flask (tương đương --mode web).",
     )
     parser.add_argument(
         "--host",
@@ -43,11 +41,16 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    """Khởi chạy Web server Flask VN-ALPR."""
+    """Điều phối khởi chạy ứng dụng theo chế độ người dùng chọn."""
     args = parse_args()
-    from backend.web.app import run_web_app
+    if args.web or args.mode == "web":
+        from src.web.app import run_web_app
 
-    run_web_app(host=args.host, port=args.port)
+        run_web_app(host=args.host, port=args.port)
+    else:
+        from src.desktop.app import run_desktop_app
+
+        run_desktop_app()
 
 
 if __name__ == "__main__":

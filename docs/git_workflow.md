@@ -99,9 +99,9 @@ git merge origin/develop
 ### Bước 5 — Chạy kiểm tra cục bộ bắt buộc trước khi Push
 Mọi PR đều chạy qua 3 build test chính trên GitHub Actions, vì vậy cần tự kiểm tra đạt chuẩn trước khi push:
 ```powershell
-python -m unittest discover -s backend/tests -t . -v
+python -m unittest discover -s tests -v
 python scripts/check_pr_rules.py --mode all
-ruff check backend scripts
+ruff check main.py src tests scripts
 ```
 
 ### Bước 6 — Push nhánh và tạo Pull Request vào `develop`
@@ -140,7 +140,7 @@ Trên GitHub:
 
 Chỉ thực hiện khi `develop` đã tích hợp ổn định (cuối tuần / mốc demo / bàn giao):
 
-1. Đảm bảo toàn bộ CI trên nhánh `develop` đang xanh và đã chạy thử thực tế hệ thống Web (trình duyệt / Docker).
+1. Đảm bảo toàn bộ CI trên nhánh `develop` đang xanh và đã chạy thử thực tế ứng dụng (Desktop/Web/Docker).
 2. Tạo Pull Request trên GitHub: **Base:** `main` ← **Compare:** `develop`.
    - Tiêu đề ví dụ: `chore(ci): release phien ban v1.1.0 len main`
    - Mô tả liệt kê tóm tắt các tính năng/bản sửa lỗi có trong đợt release.
@@ -161,10 +161,10 @@ Các quy tắc sau được thực thi tự động bởi [scripts/check_pr_rule
 
 | Hạng mục | Quy tắc BẮT BUỘC / CẤM | Cách xử lý nếu bị báo lỗi |
 |---|---|---|
-| **Cấu trúc & Bảo mật** | • Cấm commit file `.log`, `.env`, `frontend/static/uploads/*`, file > 5 MB nằm ngoài `backend/models/`.<br>• Cấm viết cứng đường dẫn máy cá nhân (`C:\Users\...`) hoặc `api_key`/`password`/`secret_key` trong code.<br>• Tên file `.py` trong `backend/`, `scripts/` phải theo `snake_case`. | Xóa file rác khỏi staging (`git rm --cached`), dùng `pathlib` / biến môi trường `.env` và đổi tên file về `snake_case`. |
-| **Backend & Core AI** | • `backend/core/` **không được import** Flask, Tkinter hay module giao diện Web.<br>• Code phải đạt chuẩn PEP 8 (`ruff check`, tối đa 100 ký tự/dòng) và vượt qua toàn bộ `unittest`. | Chạy `ruff check --fix backend scripts` và kiểm tra lại phụ thuộc giữa `backend/core/` và `backend/web/` / `frontend/`. |
+| **Cấu trúc & Bảo mật** | • Cấm commit file `.log`, `.env`, `src/web/static/uploads/*`, file > 5 MB nằm ngoài `models/`.<br>• Cấm viết cứng đường dẫn máy cá nhân (`C:\Users\...`) hoặc `api_key`/`password`/`secret_key` trong code.<br>• Tên file `.py` trong `src/`, `tests/`, `scripts/` phải theo `snake_case`. | Xóa file rác khỏi staging (`git rm --cached`), dùng `pathlib` / biến môi trường `.env` và đổi tên file về `snake_case`. |
+| **Backend & Core AI** | • `src/core/` **không được import** Flask, Tkinter hay module giao diện.<br>• Code phải đạt chuẩn PEP 8 (`ruff check`, tối đa 100 ký tự/dòng) và vượt qua toàn bộ `unittest`. | Chạy `ruff check --fix main.py src tests scripts` và kiểm tra lại phụ thuộc giữa `core` và `web`/`desktop`. |
 | **Frontend** | • HTML5 hợp lệ, cú pháp Jinja2 đúng.<br>• Mọi `getElementById('...')` trong JS phải tồn tại `id="..."` tương ứng trong HTML.<br>• **Cấm** hardcode `http://localhost` hoặc `127.0.0.1` trong `fetch()`. | Dùng đường dẫn tương đối `fetch('/api/...')` và kiểm tra khớp ID giữa HTML và JS. |
-| **Data & Models** | • Toàn bộ file trọng số `.pt` chỉ đặt trong `backend/models/` và không rỗng.<br>• Giữ đúng header của `data/xe_mien_phat.csv` (`bien_so,ghi_chu`, không trùng biển) và `data/lich_su_vi_pham.csv` (không commit quá `200` dòng lịch sử chạy thử). | Không commit log chạy thử dài lên Git; chỉ giữ dữ liệu mẫu gọn đúng schema. |
+| **Data & Models** | • Toàn bộ file trọng số `.pt` chỉ đặt trong `models/` và không rỗng.<br>• Giữ đúng header của `data/xe_mien_phat.csv` (`bien_so,ghi_chu`, không trùng biển) và `data/lich_su_vi_pham.csv` (không commit quá `200` dòng lịch sử chạy thử). | Không commit log chạy thử dài lên Git; chỉ giữ dữ liệu mẫu gọn đúng schema. |
 
 ---
 

@@ -14,8 +14,8 @@ try:
 except ImportError:  # pragma: no cover - cho phép chạy kiểm thử CSV khi chưa cài OpenCV
     cv2 = None  # type: ignore[assignment]
 
-from backend.config import EXEMPT_VEHICLES_CSV, VIOLATION_HISTORY_CSV
-from backend.core.plate_utils import normalize_plate
+from src.config import EXEMPT_VEHICLES_CSV, VIOLATION_HISTORY_CSV
+from src.core.plate_utils import normalize_plate
 
 logger = logging.getLogger(__name__)
 

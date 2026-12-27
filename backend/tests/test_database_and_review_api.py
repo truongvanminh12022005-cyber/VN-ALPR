@@ -13,8 +13,8 @@ from unittest import mock
 
 import numpy as np
 
-from backend.core.database import DatabaseManager, resolve_database_url
-from backend.core.violation import HISTORY_COLUMNS
+from src.core.database import DatabaseManager, resolve_database_url
+from src.core.violation import HISTORY_COLUMNS
 
 HAS_CV2 = importlib.util.find_spec("cv2") is not None
 HAS_OPENPYXL = importlib.util.find_spec("openpyxl") is not None
@@ -201,7 +201,7 @@ class TestMultiPlateAndReviewQueueAPI(unittest.TestCase):
     def test_multi_plate_detect_review_queue_approve_and_exports(self) -> None:
         import cv2
 
-        from backend.web.app import create_app
+        from src.web.app import create_app
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)
@@ -346,7 +346,7 @@ class TestMultiPlateAndReviewQueueAPI(unittest.TestCase):
     def test_video_multiframe_voting_and_unreadable_review_enqueue(self) -> None:
         import cv2
 
-        from backend.web.services import process_video_file
+        from src.web.services import process_video_file
 
         class _VideoDummyRecognizer:
             model_general = None
@@ -433,7 +433,7 @@ class TestMultiPlateAndReviewQueueAPI(unittest.TestCase):
                 db.dispose()
 
     def test_realtime_frame_multi_plate_and_review_enqueue(self) -> None:
-        from backend.web.services import process_realtime_frame
+        from src.web.services import process_realtime_frame
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)

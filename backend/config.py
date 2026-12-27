@@ -3,19 +3,16 @@
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-BACKEND_DIR = PROJECT_ROOT / "backend"
-FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
-MODELS_DIR = BACKEND_DIR / "models"
-VENDOR_YOLOV5_DIR = BACKEND_DIR / "vendor" / "yolov5"
+MODELS_DIR = PROJECT_ROOT / "models"
+VENDOR_YOLOV5_DIR = PROJECT_ROOT / "vendor" / "yolov5"
 DATA_DIR = PROJECT_ROOT / "data"
-OUTPUTS_DIR = DATA_DIR / "outputs"
 SAMPLES_DIR = DATA_DIR / "samples"
-LOGS_DIR = OUTPUTS_DIR / "logs"
+LOGS_DIR = PROJECT_ROOT / "logs"
 
-WEB_DIR = BACKEND_DIR / "web"
-TEMPLATES_DIR = FRONTEND_DIR / "templates"
-STATIC_DIR = FRONTEND_DIR / "static"
+WEB_DIR = PROJECT_ROOT / "src" / "web"
+TEMPLATES_DIR = WEB_DIR / "templates"
+STATIC_DIR = WEB_DIR / "static"
 UPLOAD_DIR = STATIC_DIR / "uploads"
 
 LP_DETECTOR_MODEL = MODELS_DIR / "lp_detector.pt"
@@ -25,7 +22,7 @@ GENERAL_DETECTOR_MODEL = MODELS_DIR / "yolov5s.pt"
 EXEMPT_VEHICLES_CSV = DATA_DIR / "xe_mien_phat.csv"
 VIOLATION_HISTORY_CSV = DATA_DIR / "lich_su_vi_pham.csv"
 VN_PLATE_RULES_JSON = DATA_DIR / "vn_plate_rules.json"
-DEFAULT_DB_PATH = OUTPUTS_DIR / "vn_alpr.db"
+DEFAULT_DB_PATH = DATA_DIR / "vn_alpr.db"
 DEFAULT_DATABASE_URL = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
 
 # Bảng ký tự biển số Việt Nam hợp lệ (dân sự chuẩn: bỏ I, J, O, Q, R, W)
@@ -37,7 +34,9 @@ ALLOWED_UPLOAD_EXTENSIONS = {"png", "jpg", "jpeg", "mp4", "avi", "mov"}
 MAX_VIDEO_FILE_SIZE_BYTES = 500 * 1024 * 1024  # 500 MB
 
 DETECTION_CONFIG = {
+    "desktop_plate_conf": 0.50,
     "web_plate_conf": 0.60,
+    "desktop_ocr_conf": 0.60,
     "web_ocr_conf": 0.50,
     "clarity_threshold": 0.70,
     "review_conf_threshold": 0.70,
