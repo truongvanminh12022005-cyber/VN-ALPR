@@ -12,6 +12,10 @@ __pycache__/
 # Log và dữ liệu phát sinh khi chạy ứng dụng
 logs/
 *.log
+*.db
+*.sqlite
+*.sqlite3
+.env
 
 # File ảnh/video người dùng tải lên & kết quả xử lý tạm trên Web
 src/web/static/uploads/*
@@ -27,3 +31,6 @@ src/web/static/uploads/*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Bộ benchmark (ảnh, nhãn, kết quả) lưu ngoài Git, xem docs/data_guidelines.md
+data/benchmark/

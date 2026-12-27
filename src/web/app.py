@@ -3,11 +3,11 @@
 import datetime
 import io
 import logging
+import os
 import warnings
 from pathlib import Path
 
 import cv2
-import pandas as pd
 from flask import (
     Flask,
     Response,
@@ -31,13 +31,9 @@ from src.config import (
     UPLOAD_DIR,
     VIOLATION_HISTORY_CSV,
 )
+from src.core.database import DatabaseManager, DetectionHistory, resolve_database_url
 from src.core.recognizer import PlateRecognizer
-from src.core.violation import (
-    append_history_record,
-    compute_history_stats,
-    load_exempt_vehicles,
-    read_history_records,
-)
+from src.core.violation import compute_history_stats
 from src.web.services import (
     analyze_image_file,
     process_realtime_frame,
@@ -73,11 +69,34 @@ def is_allowed_file(filename: str) -> bool:
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_UPLOAD_EXTENSIONS
 
 
+def _init_database_manager(
+    database_url: str | None,
+    exempt_csv: Path,
+    history_csv: Path,
+) -> DatabaseManager:
+    """Khởi tạo `DatabaseManager` và đồng bộ dữ liệu nền từ CSV mẫu (nếu cần)."""
+    if database_url:
+        resolved_url = resolve_database_url(database_url)
+    elif history_csv != VIOLATION_HISTORY_CSV and not os.environ.get("DATABASE_URL"):
+        isolated_db = history_csv.with_suffix(".db")
+        resolved_url = f"sqlite:///{isolated_db.as_posix()}"
+    else:
+        resolved_url = resolve_database_url()
+
+    db_manager = DatabaseManager(resolved_url)
+    db_manager.init_db()
+    db_manager.seed_exempt_from_csv(exempt_csv)
+    db_manager.seed_history_from_csv(history_csv, only_if_empty=True)
+    return db_manager
+
+
 def create_app(
     recognizer: PlateRecognizer | None = None,
     upload_dir: Path = UPLOAD_DIR,
     exempt_csv: Path = EXEMPT_VEHICLES_CSV,
     history_csv: Path = VIOLATION_HISTORY_CSV,
+    database_url: str | None = None,
+    db: DatabaseManager | None = None,
 ) -> Flask:
     """Khởi tạo Flask app với các route giao diện và API nhận diện biển số."""
     app = Flask(
@@ -87,6 +106,13 @@ def create_app(
     )
     app.config["UPLOAD_FOLDER"] = str(upload_dir)
     upload_dir.mkdir(parents=True, exist_ok=True)
+
+    db_manager = db or _init_database_manager(
+        database_url=database_url,
+        exempt_csv=exempt_csv,
+        history_csv=history_csv,
+    )
+    app.extensions["db"] = db_manager
 
     state = {
         "recognizer": recognizer,
@@ -98,6 +124,9 @@ def create_app(
             "color": "secondary",
             "timestamp": "",
             "image_path": "",
+            "plates": [],
+            "total_plates": 0,
+            "needs_review": False,
         },
     }
 
@@ -115,9 +144,17 @@ def create_app(
             snapshot["plate"] = plate[0] if plate else ""
         return snapshot
 
+    def serialize_review_item(record: DetectionHistory) -> dict[str, object]:
+        payload = record.to_dict()
+        crop_file = record.crop_filename
+        payload["crop_url"] = (
+            url_for("static", filename=f"uploads/{crop_file}") if crop_file else None
+        )
+        return payload
+
     def stream_camera_frames():
         rec = get_recognizer()
-        exempt_db = load_exempt_vehicles(exempt_csv)
+        exempt_db = db_manager.list_exempt_vehicles()
         if state["camera"] is None:
             state["camera"] = cv2.VideoCapture(0)
 
@@ -134,6 +171,9 @@ def create_app(
                 frame=frame,
                 current_status=state["current_status"],
                 exempt_db=exempt_db,
+                db=db_manager,
+                upload_dir=upload_dir,
+                review_cooldown_sec=3.0,
             )
             ok, buffer = cv2.imencode(".jpg", processed)
             if not ok:
@@ -173,31 +213,41 @@ def create_app(
 
     @app.route("/history")
     def history():
-        records = read_history_records(history_csv)
+        records = db_manager.list_history_records()
         return render_template("history.html", history=records)
 
     @app.route("/stats")
     def stats():
-        records = read_history_records(history_csv)
+        records = db_manager.list_history_records()
         summary = compute_history_stats(records)
         return render_template("stats.html", **summary)
 
     @app.route("/export_excel")
     def export_excel():
-        records = read_history_records(history_csv)
+        records = db_manager.list_history_records()
         if not records:
             return "Không có dữ liệu để xuất", 404
 
-        df = pd.DataFrame(records)
-        output = io.BytesIO()
-        with pd.ExcelWriter(output, engine="openpyxl") as writer:
-            df.to_excel(writer, sheet_name="LichSu", index=False)
-        output.seek(0)
+        excel_bytes = db_manager.export_history_to_excel_bytes()
         return send_file(
-            output,
+            io.BytesIO(excel_bytes),
             mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             as_attachment=True,
             download_name="lich_su_vi_pham.xlsx",
+        )
+
+    @app.route("/export_csv")
+    def export_csv():
+        records = db_manager.list_history_records()
+        if not records:
+            return "Không có dữ liệu để xuất", 404
+
+        csv_bytes = db_manager.export_history_to_csv_text().encode("utf-8-sig")
+        return send_file(
+            io.BytesIO(csv_bytes),
+            mimetype="text/csv; charset=utf-8",
+            as_attachment=True,
+            download_name="lich_su_vi_pham.csv",
         )
 
     @app.route("/upload_image", methods=["GET", "POST"])
@@ -220,6 +270,7 @@ def create_app(
                 upload_dir=upload_dir,
                 exempt_csv=exempt_csv,
                 history_csv=history_csv,
+                db=db_manager,
             )
             if not result["ok"]:
                 return render_template("upload_result.html", error=result["error"])
@@ -270,6 +321,7 @@ def create_app(
             upload_dir=upload_dir,
             exempt_csv=exempt_csv,
             history_csv=history_csv,
+            db=db_manager,
         )
         for item in plates:
             crop_file = item.pop("crop_filename", None)
@@ -323,7 +375,7 @@ def create_app(
 
     @app.route("/api/get_history")
     def get_history():
-        records = read_history_records(history_csv)
+        records = db_manager.list_history_records()
         latest_ten = list(reversed(records[-10:]))
         return jsonify(latest_ten)
 
@@ -334,6 +386,7 @@ def create_app(
             return jsonify({"success": False, "message": "Không có biển số để ghi nhận!"})
 
         crop_url = None
+        crop_name = None
         cam = state["camera"]
         if cam is not None:
             success, frame = cam.read()
@@ -354,16 +407,22 @@ def create_app(
                 except Exception as exc:
                     logger.warning("Không thể cắt ảnh biển số thủ công: %s", exc)
 
-        append_history_record(
+        record = db_manager.add_detection(
             plate=str(plate),
             action="GHI NHẬN THỦ CÔNG",
             target="Xe",
             note="Nhấn Space",
-            csv_path=history_csv,
+            confidence=1.0,
+            clarity="Rõ",
+            vehicle_type="Xe",
+            source="manual",
+            crop_filename=crop_name,
+            needs_review=False,
         )
         return jsonify(
             {
                 "success": True,
+                "id": record.id,
                 "message": f"Đã ghi nhận biển số {plate}!",
                 "crop_url": crop_url,
             }
@@ -393,6 +452,7 @@ def create_app(
                 upload_dir=upload_dir,
                 exempt_csv=exempt_csv,
                 history_csv=history_csv,
+                db=db_manager,
             )
             if not result["ok"]:
                 return jsonify({"success": False, "message": result["error"]}), 400
@@ -402,6 +462,15 @@ def create_app(
                 if result["crop_filename"]
                 else None
             )
+            formatted_plates: list[dict] = []
+            for item in result.get("plates", []):
+                plate_entry = item.copy()
+                item_crop = plate_entry.pop("crop_filename", None)
+                plate_entry["crop_url"] = (
+                    url_for("static", filename=f"uploads/{item_crop}") if item_crop else None
+                )
+                formatted_plates.append(plate_entry)
+
             return jsonify(
                 {
                     "success": True,
@@ -415,6 +484,10 @@ def create_app(
                         "static", filename=f"uploads/{result['result_filename']}"
                     ),
                     "crop_url": crop_url,
+                    "plates": formatted_plates,
+                    "total_plates": result.get("total_plates", len(formatted_plates)),
+                    "needs_review": result.get("needs_review", False),
+                    "review_count": result.get("review_count", 0),
                 }
             )
         except Exception as exc:
@@ -465,6 +538,7 @@ def create_app(
                 upload_dir=upload_dir,
                 exempt_csv=exempt_csv,
                 history_csv=history_csv,
+                db=db_manager,
             )
             for item in plates:
                 crop_file = item.pop("crop_filename", None)
@@ -478,9 +552,7 @@ def create_app(
                 else None
             )
             metadata_url = (
-                url_for("static", filename=f"uploads/{metadata_name}")
-                if metadata_name
-                else None
+                url_for("static", filename=f"uploads/{metadata_name}") if metadata_name else None
             )
 
             return jsonify(
@@ -510,17 +582,100 @@ def create_app(
             violations = data.get("violations") or []
             violation_str = ", ".join(str(v) for v in violations)
 
-            append_history_record(
+            record = db_manager.add_detection(
                 plate=plate,
                 action="NHẬN DIỆN THỦ CÔNG",
                 target=f"{vehicle_type} - {status}".strip(" -"),
                 note=f"Đã lưu thủ công: {violation_str}".rstrip(": "),
-                csv_path=history_csv,
+                confidence=1.0,
+                clarity="Rõ",
+                vehicle_type=vehicle_type or "Không xác định",
+                source="manual",
+                needs_review=False,
             )
-            return jsonify({"success": True, "message": "Đã lưu kết quả"})
+            return jsonify({"success": True, "id": record.id, "message": "Đã lưu kết quả"})
         except Exception as exc:
             logger.exception("Lỗi API /api/save_detection")
             return jsonify({"success": False, "message": str(exc)}), 500
+
+    @app.route("/api/review_queue", methods=["GET"])
+    def api_review_queue():
+        status_filter = (request.args.get("status") or "pending").strip().lower()
+        if status_filter not in {"pending", "approved", "all"}:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "message": "Tham số status chỉ nhận: pending, approved hoặc all",
+                    }
+                ),
+                400,
+            )
+
+        raw_limit = request.args.get("limit", "100")
+        try:
+            limit = max(1, min(500, int(raw_limit)))
+        except ValueError:
+            return jsonify({"success": False, "message": "Tham số limit phải là số nguyên"}), 400
+
+        records = db_manager.list_review_queue(status=status_filter, limit=limit)
+        items = [serialize_review_item(rec) for rec in records]
+        return jsonify(
+            {
+                "success": True,
+                "status": status_filter,
+                "count": len(items),
+                "items": items,
+            }
+        )
+
+    @app.route("/api/review_queue/<int:record_id>/approve", methods=["POST"])
+    def api_approve_review_item(record_id: int):
+        data = request.get_json(silent=True) or {}
+        approved_plate = str(
+            data.get("plate") or data.get("plate_number") or data.get("corrected_plate") or ""
+        ).strip()
+        note = data.get("note")
+        note_str = str(note).strip() if note is not None else None
+
+        if not approved_plate:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "message": "Vui lòng cung cấp chuỗi biển số chuẩn (`plate`).",
+                    }
+                ),
+                400,
+            )
+
+        try:
+            updated = db_manager.approve_review_item(
+                record_id=record_id,
+                approved_plate=approved_plate,
+                note=note_str,
+            )
+        except ValueError as exc:
+            return jsonify({"success": False, "message": str(exc)}), 400
+
+        if updated is None:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "message": f"Không tìm thấy bản ghi hàng đợi #{record_id}.",
+                    }
+                ),
+                404,
+            )
+
+        return jsonify(
+            {
+                "success": True,
+                "message": f"Đã duyệt và cập nhật biển số {updated.reviewed_plate}.",
+                "item": serialize_review_item(updated),
+            }
+        )
 
     return app
 
