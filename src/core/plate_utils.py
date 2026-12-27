@@ -2,20 +2,21 @@
 
 import re
 
-from src.config import DETECTION_CONFIG, VALID_PLATE_CHARS
+from src.config import DETECTION_CONFIG, SPECIAL_PLATE_CHARS, VALID_PLATE_CHARS
 
 
-def is_valid_plate_char(char: str) -> bool:
+def is_valid_plate_char(char: str, allow_special_vn: bool = False) -> bool:
     """Kiểm tra nhãn ký tự có thuộc tập ký tự biển số Việt Nam hợp lệ hay không."""
-    cleaned = (char or "").strip().upper()
-    return bool(cleaned) and all(ch in VALID_PLATE_CHARS for ch in cleaned)
+    cleaned = (char or "").strip().upper().replace("Đ", "D")
+    allowed = SPECIAL_PLATE_CHARS if allow_special_vn else VALID_PLATE_CHARS
+    return bool(cleaned) and all(ch in allowed for ch in cleaned)
 
 
 def normalize_plate(plate_text: str) -> str:
-    """Chuẩn hóa chuỗi biển số về dạng chữ in hoa chỉ gồm A-Z và 0-9."""
+    """Chuẩn hóa chuỗi biển số về dạng chữ in hoa chỉ gồm A-Z và 0-9 (`Đ` -> `D`)."""
     if not plate_text:
         return ""
-    return re.sub(r"[^A-Z0-9]", "", plate_text.upper())
+    return re.sub(r"[^A-Z0-9]", "", plate_text.upper().replace("Đ", "D"))
 
 
 def sort_plate_characters(
@@ -24,6 +25,7 @@ def sort_plate_characters(
     width: int,
     aspect_threshold: float = DETECTION_CONFIG["two_line_aspect_threshold"],
     filter_valid_vn: bool = True,
+    allow_special_vn: bool = False,
 ) -> tuple[str, float]:
     """Sắp xếp danh sách ký tự OCR thành chuỗi biển số 1 dòng hoặc 2 dòng.
 
@@ -33,7 +35,8 @@ def sort_plate_characters(
     valid_chars = [
         item
         for item in chars
-        if not filter_valid_vn or is_valid_plate_char(str(item.get("char", "")))
+        if not filter_valid_vn
+        or is_valid_plate_char(str(item.get("char", "")), allow_special_vn=allow_special_vn)
     ]
     if not valid_chars:
         return "", 0.0

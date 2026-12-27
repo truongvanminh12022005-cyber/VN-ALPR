@@ -24,6 +24,7 @@ from src.config import (
     OCR_MODEL,
     VENDOR_YOLOV5_DIR,
 )
+from src.core.plate_rules import postprocess_plate
 from src.core.plate_utils import sort_plate_characters
 from src.core.preprocessing import enhance_plate_image
 
@@ -155,8 +156,9 @@ class PlateRecognizer:
         conf_threshold: float = DETECTION_CONFIG["web_ocr_conf"],
         preprocess: bool = False,
         aspect_threshold: float = DETECTION_CONFIG["two_line_aspect_threshold"],
+        apply_vn_rules: bool = True,
     ) -> tuple[str, float]:
-        """Nhận dạng và sắp xếp chuỗi ký tự từ ảnh cắt vùng biển số."""
+        """Nhận dạng, sắp xếp và hậu xử lý chuỗi ký tự theo luật biển số VN từ ảnh cắt biển."""
         if crop_img is None or crop_img.size == 0:
             return "", 0.0
 
@@ -182,10 +184,16 @@ class PlateRecognizer:
                 )
 
         height, width = ocr_input.shape[:2]
-        return sort_plate_characters(
+        raw_text, avg_conf = sort_plate_characters(
             chars,
             height=height,
             width=width,
             aspect_threshold=aspect_threshold,
             filter_valid_vn=True,
+            allow_special_vn=apply_vn_rules,
         )
+        if not raw_text or not apply_vn_rules:
+            return raw_text, avg_conf
+
+        post = postprocess_plate(raw_text)
+        return (post["formatted"] if post["is_valid"] else raw_text), avg_conf

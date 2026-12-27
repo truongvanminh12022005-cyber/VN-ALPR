@@ -11,12 +11,14 @@ import numpy as np
 
 from src.config import DETECTION_CONFIG, EXEMPT_VEHICLES_CSV, VIDEO_CONFIG, VIOLATION_HISTORY_CSV
 from src.core.database import DatabaseManager
+from src.core.plate_rules import postprocess_plate
 from src.core.plate_utils import (
     classify_vehicle_by_plate_box,
     find_canonical_plate,
     normalize_plate,
 )
 from src.core.recognizer import PlateRecognizer
+from src.core.tracker import MultiFramePlateTracker
 from src.core.violation import (
     append_history_record,
     detect_violations,
@@ -62,11 +64,17 @@ def evaluate_plate_detection(
     vehicle_type = classify_vehicle_by_plate_box(xmin, ymin, xmax, ymax)
     crop = frame[ymin:ymax, xmin:xmax].copy()
 
-    plate_text, avg_conf = recognizer.read_plate_text(
+    raw_plate_text, avg_conf = recognizer.read_plate_text(
         crop,
         conf_threshold=ocr_conf_threshold,
     )
-    clean_plate = normalize_plate(plate_text)
+    post = postprocess_plate(raw_plate_text)
+    if post["is_valid"] and post["corrections"] > 0:
+        plate_text = post["formatted"]
+    else:
+        plate_text = raw_plate_text
+    clean_plate = post["clean"] or normalize_plate(plate_text)
+    is_valid_vn = bool(post["is_valid"])
 
     exempt_note = find_exempt_note(clean_plate, exempt_db) if clean_plate else None
     violations = (
@@ -78,8 +86,12 @@ def evaluate_plate_detection(
     effective_review_threshold = (
         clarity_threshold if review_conf_threshold is None else float(review_conf_threshold)
     )
-    is_clear = bool(plate_text) and avg_conf >= clarity_threshold
-    needs_review = (not bool(plate_text)) or (avg_conf < effective_review_threshold)
+    is_clear = bool(plate_text) and avg_conf >= clarity_threshold and is_valid_vn
+    needs_review = (
+        (not bool(plate_text))
+        or (avg_conf < effective_review_threshold)
+        or (not is_valid_vn)
+    )
     clarity = "Rõ" if is_clear else "Mờ"
 
     if needs_review or not is_clear:
@@ -108,7 +120,11 @@ def evaluate_plate_detection(
         "bbox": [xmin, ymin, xmax, ymax],
         "crop": crop,
         "plate": plate_text,
+        "formatted_plate": post["formatted"],
         "clean": clean_plate,
+        "is_valid_vn": is_valid_vn,
+        "plate_format": post["format_name"],
+        "rule_corrections": post["corrections"],
         "avg_conf": float(avg_conf),
         "confidence": float(avg_conf),
         "plate_confidence": plate_conf,
@@ -233,7 +249,11 @@ def analyze_image_file(
             {
                 "plate": eval_res["plate"] if eval_res["clarity"] == "Rõ" else "",
                 "raw_plate": eval_res["plate"],
+                "formatted_plate": eval_res["formatted_plate"],
                 "clean": eval_res["clean"],
+                "is_valid_vn": eval_res["is_valid_vn"],
+                "plate_format": eval_res["plate_format"],
+                "rule_corrections": eval_res["rule_corrections"],
                 "confidence": round(eval_res["avg_conf"], 4),
                 "plate_confidence": round(eval_res["plate_confidence"], 4),
                 "clarity": eval_res["clarity"],
@@ -301,6 +321,8 @@ def process_realtime_frame(
     db: DatabaseManager | None = None,
     upload_dir: Path | None = None,
     review_cooldown_sec: float = 0.0,
+    tracker: MultiFramePlateTracker | None = None,
+    frame_idx: int = 0,
 ) -> np.ndarray:
     """Xử lý toàn bộ biển số trên một khung hình camera trực tiếp và cập nhật trạng thái."""
     try:
@@ -309,18 +331,16 @@ def process_realtime_frame(
             conf_threshold=DETECTION_CONFIG["web_plate_conf"],
         )
         if not plates:
+            if tracker is not None:
+                tracker.update(frame_idx, [])
             return frame
 
         review_threshold = DETECTION_CONFIG.get(
             "review_conf_threshold",
             DETECTION_CONFIG["clarity_threshold"],
         )
-        frame_plates: list[dict] = []
-        now_label = datetime.datetime.now().strftime("%H:%M:%S")
-        ts_suffix = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-
-        for idx, plate_box in enumerate(plates):
-            eval_res = evaluate_plate_detection(
+        evaluated: list[dict] = [
+            evaluate_plate_detection(
                 recognizer=recognizer,
                 frame=frame,
                 plate_box=plate_box,
@@ -329,15 +349,40 @@ def process_realtime_frame(
                 clarity_threshold=DETECTION_CONFIG["clarity_threshold"],
                 review_conf_threshold=review_threshold,
             )
+            for plate_box in plates
+        ]
+
+        if tracker is not None:
+            tracked_items = tracker.update(frame_idx, evaluated)
+            if tracked_items:
+                evaluated = tracked_items
+
+        frame_plates: list[dict] = []
+        now_label = datetime.datetime.now().strftime("%H:%M:%S")
+        ts_suffix = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+
+        for idx, eval_res in enumerate(evaluated):
+            display_plate = eval_res.get("voted_plate") or eval_res["plate"]
+            display_clean = eval_res.get("voted_clean") or eval_res["clean"]
+            display_conf = float(eval_res.get("voted_confidence", eval_res["avg_conf"]))
+            is_valid_vn = bool(eval_res.get("is_valid_vn", True))
+            needs_review = (
+                (not bool(display_plate))
+                or (display_conf < review_threshold)
+                or (not is_valid_vn)
+            )
+            clarity = "Rõ" if not needs_review else "Mờ"
+            color_key = "danger" if needs_review else eval_res["color"]
+            bgr_color = _COLOR_BGR[color_key]
 
             cv2.rectangle(
                 frame,
                 (eval_res["xmin"], eval_res["ymin"]),
                 (eval_res["xmax"], eval_res["ymax"]),
-                eval_res["bgr_color"],
+                bgr_color,
                 2,
             )
-            label_text = eval_res["plate"] or ("CAN DUYET" if eval_res["needs_review"] else "")
+            label_text = display_plate or ("CAN DUYET" if needs_review else "")
             if label_text:
                 cv2.putText(
                     frame,
@@ -345,26 +390,26 @@ def process_realtime_frame(
                     (eval_res["xmin"], max(20, eval_res["ymin"] - 10)),
                     cv2.FONT_HERSHEY_SIMPLEX,
                     0.8,
-                    eval_res["bgr_color"],
+                    bgr_color,
                     2,
                 )
 
             history_id: int | None = None
             crop_filename: str | None = None
-            if db is not None and eval_res["needs_review"]:
-                sig = eval_res["clean"] or f"box_{idx}_{eval_res['xmin'] // 20}"
+            if db is not None and needs_review:
+                sig = display_clean or f"box_{idx}_{eval_res['xmin'] // 20}"
                 if _should_enqueue_realtime_review(id(current_status), sig, review_cooldown_sec):
                     if upload_dir is not None and eval_res["crop"].size > 0:
                         upload_dir.mkdir(parents=True, exist_ok=True)
                         crop_filename = f"realtime_review_{ts_suffix}_{idx + 1}.jpg"
                         cv2.imwrite(str(upload_dir / crop_filename), eval_res["crop"])
                     record = db.add_detection(
-                        plate=eval_res["plate"] or "Không rõ",
+                        plate=display_plate or "Không rõ",
                         action="CẦN DUYỆT THỦ CÔNG",
                         target=eval_res["info_text"],
                         note="Phát hiện realtime dưới ngưỡng tin cậy",
-                        confidence=eval_res["avg_conf"],
-                        clarity=eval_res["clarity"],
+                        confidence=display_conf,
+                        clarity=clarity,
                         vehicle_type=eval_res["vehicle_type"],
                         source="realtime",
                         crop_filename=crop_filename,
@@ -372,22 +417,29 @@ def process_realtime_frame(
                     )
                     history_id = record.id
 
-            frame_plates.append(
-                {
-                    "plate": eval_res["plate"] if eval_res["plate"] else "Không rõ",
-                    "clean": eval_res["clean"],
-                    "confidence": round(eval_res["avg_conf"], 4),
-                    "clarity": eval_res["clarity"],
-                    "vehicle_type": eval_res["vehicle_type"],
-                    "status": eval_res["status"],
-                    "color": eval_res["color"],
-                    "violations": eval_res["violations"],
-                    "needs_review": eval_res["needs_review"],
-                    "bbox": eval_res["bbox"],
-                    "crop_filename": crop_filename,
-                    "history_id": history_id,
-                }
-            )
+            plate_entry: dict = {
+                "plate": display_plate if display_plate else "Không rõ",
+                "clean": display_clean,
+                "is_valid_vn": is_valid_vn,
+                "confidence": round(display_conf, 4),
+                "clarity": clarity,
+                "vehicle_type": eval_res["vehicle_type"],
+                "status": (
+                    "Cần duyệt thủ công (độ tin cậy thấp)"
+                    if needs_review
+                    else eval_res["status"]
+                ),
+                "color": color_key,
+                "violations": eval_res["violations"],
+                "needs_review": needs_review,
+                "bbox": eval_res["bbox"],
+                "crop_filename": crop_filename,
+                "history_id": history_id,
+            }
+            if "track_id" in eval_res:
+                plate_entry["track_id"] = eval_res["track_id"]
+                plate_entry["vote_count"] = eval_res.get("vote_count", 1)
+            frame_plates.append(plate_entry)
 
         primary = frame_plates[0]
         current_status["plate"] = primary["plate"]
@@ -411,7 +463,7 @@ def process_video_file(
     history_csv: Path = VIOLATION_HISTORY_CSV,
     db: DatabaseManager | None = None,
 ) -> tuple[list[dict], str, str | None, str | None]:
-    """Xử lý file video, khử trùng lặp biển số qua các frame và xuất video kèm metadata."""
+    """Xử lý file video với theo dõi đa khung hình, bỏ phiếu OCR có trọng số và xuất metadata."""
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         logger.error("Không thể mở video: %s", video_path)
@@ -452,14 +504,22 @@ def process_video_file(
         return [], "Không thể khởi tạo bộ ghi video đầu ra", None, None
 
     exempt_db = db.list_exempt_vehicles() if db is not None else load_exempt_vehicles(exempt_csv)
-    plates_found: list[dict] = []
-    seen_canonical: set[str] = set()
-    canonical_list: list[str] = []
     detections_per_frame: dict[int, list[dict]] = {}
 
     frame_count = 0
     processed_frames = 0
     frame_skip = max(1, int(VIDEO_CONFIG["frame_skip"]))
+    plate_conf_thresh = float(VIDEO_CONFIG["plate_confidence_threshold"])
+    review_threshold = float(
+        DETECTION_CONFIG.get("review_conf_threshold", VIDEO_CONFIG["clarity_threshold"])
+    )
+    tracker = MultiFramePlateTracker(
+        iou_threshold=float(VIDEO_CONFIG.get("tracker_iou_threshold", 0.30)),
+        max_age=int(VIDEO_CONFIG.get("tracker_max_age", 15)) * frame_skip,
+        high_conf=plate_conf_thresh,
+        low_conf=min(float(VIDEO_CONFIG.get("tracker_low_conf", 0.35)), plate_conf_thresh),
+        min_votes=int(VIDEO_CONFIG.get("tracker_min_votes", 2)),
+    )
 
     try:
         logger.info(
@@ -483,109 +543,70 @@ def process_video_file(
             try:
                 plates = recognizer.detect_plates(
                     frame,
-                    conf_threshold=VIDEO_CONFIG["plate_confidence_threshold"],
+                    conf_threshold=plate_conf_thresh,
                 )
-                for plate_box in plates:
-                    eval_res = evaluate_plate_detection(
+                frame_evals = [
+                    evaluate_plate_detection(
                         recognizer=recognizer,
                         frame=frame,
                         plate_box=plate_box,
                         exempt_db=exempt_db,
                         ocr_conf_threshold=VIDEO_CONFIG["ocr_confidence_threshold"],
                         clarity_threshold=VIDEO_CONFIG["clarity_threshold"],
+                        review_conf_threshold=review_threshold,
                     )
-                    text = eval_res["plate"]
-                    if not (text and eval_res["clean"]):
-                        continue
+                    for plate_box in plates
+                ]
+                tracked_items = tracker.update(frame_count, frame_evals)
 
-                    canonical_id = find_canonical_plate(eval_res["clean"], canonical_list)
+                for item in tracked_items:
+                    text = item.get("voted_plate") or item["plate"]
+                    clean = item.get("voted_clean") or item["clean"]
+                    voted_conf = float(item.get("voted_confidence", item["avg_conf"]))
+                    is_valid = bool(item.get("is_valid_vn", False))
+                    needs_review = (
+                        (not bool(text))
+                        or (voted_conf < review_threshold)
+                        or (not is_valid)
+                    )
+                    color_key = "danger" if needs_review else item["color"]
+                    bgr_color = _COLOR_BGR[color_key]
+                    overlay_label = text or "CAN DUYET"
 
                     cv2.rectangle(
                         frame,
-                        (eval_res["xmin"], eval_res["ymin"]),
-                        (eval_res["xmax"], eval_res["ymax"]),
-                        eval_res["bgr_color"],
+                        (item["xmin"], item["ymin"]),
+                        (item["xmax"], item["ymax"]),
+                        bgr_color,
                         2,
                     )
                     cv2.putText(
                         frame,
-                        text,
-                        (eval_res["xmin"], max(20, eval_res["ymin"] - 10)),
+                        f"#{item['track_id']} {overlay_label}",
+                        (item["xmin"], max(20, item["ymin"] - 10)),
                         cv2.FONT_HERSHEY_SIMPLEX,
                         0.7,
-                        eval_res["bgr_color"],
+                        bgr_color,
                         2,
                     )
 
-                    if canonical_id not in seen_canonical:
-                        seen_canonical.add(canonical_id)
-                        crop_name = f"crop_{video_stem}_{canonical_id}_{frame_count}.jpg"
-                        crop_saved = cv2.imwrite(str(upload_dir / crop_name), eval_res["crop"])
-
-                        action_label = (
-                            "CẦN DUYỆT THỦ CÔNG"
-                            if eval_res["needs_review"]
-                            else (
-                                "PHÁT HIỆN VI PHẠM VIDEO"
-                                if eval_res["violations"]
-                                else "NHẬN DIỆN VIDEO"
-                            )
-                        )
-                        note_text = (
-                            f"Video: {video_path.name}, Frame: {frame_count}, "
-                            f"Độ rõ: {eval_res['clarity']}"
-                        )
-                        if db is not None:
-                            db.add_detection(
-                                plate=eval_res["clean"],
-                                action=action_label,
-                                target=eval_res["info_text"],
-                                note=note_text,
-                                confidence=eval_res["avg_conf"],
-                                clarity=eval_res["clarity"],
-                                vehicle_type=eval_res["vehicle_type"],
-                                source="video",
-                                crop_filename=crop_name if crop_saved else None,
-                                needs_review=eval_res["needs_review"],
-                            )
-                        else:
-                            append_history_record(
-                                plate=eval_res["clean"],
-                                action=action_label,
-                                target=eval_res["info_text"],
-                                note=note_text,
-                                csv_path=history_csv,
-                            )
-
-                        plates_found.append(
-                            {
-                                "plate": text,
-                                "clean": eval_res["clean"],
-                                "clean_id": canonical_id,
-                                "info": eval_res["info_text"],
-                                "color": eval_res["color"],
-                                "frame": frame_count,
-                                "timestamp": round(frame_count / fps, 2),
-                                "clarity": eval_res["clarity"],
-                                "needs_review": eval_res["needs_review"],
-                                "crop_filename": crop_name if crop_saved else None,
-                                "vehicle_type": eval_res["vehicle_type"],
-                            }
-                        )
-
                     detections_per_frame.setdefault(frame_count, []).append(
                         {
-                            "xmin": eval_res["xmin"],
-                            "ymin": eval_res["ymin"],
-                            "xmax": eval_res["xmax"],
-                            "ymax": eval_res["ymax"],
-                            "plate": text,
-                            "clean": eval_res["clean"],
-                            "clean_id": canonical_id,
-                            "color": eval_res["color"],
-                            "clarity": eval_res["clarity"],
-                            "needs_review": eval_res["needs_review"],
-                            "vehicle_type": eval_res["vehicle_type"],
+                            "track_id": item["track_id"],
+                            "xmin": item["xmin"],
+                            "ymin": item["ymin"],
+                            "xmax": item["xmax"],
+                            "ymax": item["ymax"],
+                            "plate": text or "Không rõ",
+                            "clean": clean,
+                            "clean_id": clean or f"track_{item['track_id']}",
+                            "color": color_key,
+                            "clarity": "Rõ" if not needs_review else "Mờ",
+                            "confidence": round(voted_conf, 4),
+                            "vote_count": item.get("vote_count", 1),
+                            "is_valid_vn": is_valid,
+                            "needs_review": needs_review,
+                            "vehicle_type": item["vehicle_type"],
                             "time": round(frame_count / fps, 3),
                         }
                     )
@@ -598,6 +619,116 @@ def process_video_file(
     finally:
         cap.release()
         out.release()
+
+    # Hợp nhất kết quả cuối cùng từ tất cả các track đã bỏ phiếu đa khung hình
+    plates_found: list[dict] = []
+    seen_canonical: set[str] = set()
+    canonical_list: list[str] = []
+
+    for summary in tracker.finalize_tracks():
+        best_obs = summary.get("best_observation")
+        if best_obs is None:
+            continue
+
+        clean_text = summary["clean"]
+        if clean_text:
+            canonical_id = find_canonical_plate(clean_text, canonical_list)
+            if canonical_id in seen_canonical:
+                continue
+            seen_canonical.add(canonical_id)
+        else:
+            canonical_id = f"review_track_{summary['track_id']}"
+
+        voted_plate = summary["plate"]
+        voted_conf = float(summary["confidence"])
+        is_valid = bool(summary["is_valid"])
+        needs_review = (
+            (not bool(voted_plate))
+            or (voted_conf < review_threshold)
+            or (not is_valid)
+        )
+        clarity = "Rõ" if not needs_review else "Mờ"
+        vehicle_type = best_obs["vehicle_type"]
+        exempt_note = find_exempt_note(clean_text, exempt_db) if clean_text else None
+        violations = [] if exempt_note else list(best_obs.get("violations", ()))
+
+        if needs_review:
+            color_key = "danger"
+            label = voted_plate or "Không rõ"
+            info_text = f"{vehicle_type} - {label} (Mờ)"
+            action_label = "CẦN DUYỆT THỦ CÔNG"
+        elif exempt_note:
+            color_key = "success"
+            info_text = f"{vehicle_type} - {voted_plate} - {exempt_note}"
+            action_label = "XE MIỄN PHẠT"
+        elif violations:
+            color_key = "warning"
+            info_text = f"{vehicle_type} - {voted_plate} - Vi phạm: {', '.join(violations)}"
+            action_label = "PHÁT HIỆN VI PHẠM VIDEO"
+        else:
+            color_key = "success"
+            info_text = f"{vehicle_type} - {voted_plate} - Bình thường"
+            action_label = "NHẬN DIỆN VIDEO"
+
+        best_frame = int(best_obs.get("frame", summary["first_frame"]))
+        crop_name = f"crop_{video_stem}_{canonical_id}_{best_frame}.jpg"
+        crop_img = best_obs.get("crop")
+        crop_saved = (
+            crop_img is not None
+            and crop_img.size > 0
+            and cv2.imwrite(str(upload_dir / crop_name), crop_img)
+        )
+
+        note_text = (
+            f"Video: {video_path.name}, Track #{summary['track_id']} "
+            f"({summary['frames_seen']} frames), Độ rõ: {clarity}"
+        )
+        history_id: int | None = None
+        if db is not None:
+            record = db.add_detection(
+                plate=voted_plate or "Không rõ",
+                action=action_label,
+                target=info_text,
+                note=note_text,
+                confidence=voted_conf,
+                clarity=clarity,
+                vehicle_type=vehicle_type,
+                source="video",
+                crop_filename=crop_name if crop_saved else None,
+                needs_review=needs_review,
+            )
+            history_id = record.id
+        else:
+            append_history_record(
+                plate=voted_plate or "Không rõ",
+                action=action_label,
+                target=info_text,
+                note=note_text,
+                csv_path=history_csv,
+            )
+
+        plates_found.append(
+            {
+                "track_id": summary["track_id"],
+                "plate": voted_plate or "Không rõ",
+                "clean": clean_text,
+                "clean_id": canonical_id,
+                "confidence": round(voted_conf, 4),
+                "is_valid_vn": is_valid,
+                "plate_format": summary["format_name"],
+                "vote_count": summary["vote_count"],
+                "frames_seen": summary["frames_seen"],
+                "info": info_text,
+                "color": color_key,
+                "frame": best_frame,
+                "timestamp": round(best_frame / fps, 2),
+                "clarity": clarity,
+                "needs_review": needs_review,
+                "crop_filename": crop_name if crop_saved else None,
+                "vehicle_type": vehicle_type,
+                "history_id": history_id,
+            }
+        )
 
     metadata_name: str | None = f"metadata_{video_stem}_{ts_suffix}.json"
     try:

@@ -145,13 +145,14 @@ Script dùng ngưỡng của luồng web trong `src/config.py` (`plate_conf = 0,
 
 | Chỉ số | Cách tính |
 |---|---|
+| **Detection Precision** | Số khung phát hiện khớp đúng (IoU ≥ 0,5) / tổng số khung dự đoán (`TP / (TP + FP)`) |
 | **Detection Recall** | Số biển được phát hiện (IoU ≥ 0,5) / tổng số biển |
+| **mAP@0.5** | Diện tích dưới đường cong Precision–Recall nội suy toàn điểm tại IoU ≥ 0,5 |
 | **CER (OCR)** | `(S + D + I) / N`, chỉ trên các biển đã phát hiện được |
 | **CER (e2e)** | Như trên nhưng trên mọi biển; biển bỏ sót tính là sai toàn bộ ký tự |
 | **Exact Match** | Số biển đọc đúng 100% ký tự / tổng số biển (gồm cả biển bỏ sót) |
 | **FPS** | Số ảnh / tổng thời gian phát hiện + OCR, không tính đọc file và nạp mô hình |
 
 Lưu ý khi đọc kết quả:
-- Script chấm **mọi** biển trong ảnh, trong khi giao diện web hiện chỉ đọc biển có độ tin cậy cao nhất.
-- Script không đo Precision, nên khung phát hiện thừa không bị trừ điểm.
+- Có thể truyền `--no-vn-rules` để đo OCR thô nhằm so sánh tác động của bộ hậu xử lý luật biển số VN.
 - FPS phụ thuộc máy; chỉ so sánh các lần chạy trên cùng thiết bị.

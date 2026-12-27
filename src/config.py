@@ -21,11 +21,14 @@ GENERAL_DETECTOR_MODEL = MODELS_DIR / "yolov5s.pt"
 
 EXEMPT_VEHICLES_CSV = DATA_DIR / "xe_mien_phat.csv"
 VIOLATION_HISTORY_CSV = DATA_DIR / "lich_su_vi_pham.csv"
+VN_PLATE_RULES_JSON = DATA_DIR / "vn_plate_rules.json"
 DEFAULT_DB_PATH = DATA_DIR / "vn_alpr.db"
 DEFAULT_DATABASE_URL = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
 
-# Bảng ký tự biển số Việt Nam hợp lệ (không dùng I, O, Q theo quy chuẩn)
+# Bảng ký tự biển số Việt Nam hợp lệ (dân sự chuẩn: bỏ I, J, O, Q, R, W)
 VALID_PLATE_CHARS = "0123456789ABCDEFGHKLMNPSTUVXYZ"
+# Bảng mở rộng theo ngữ cảnh cho biển đặc thù RM (rơ-moóc) và QT (tổ chức quốc tế)
+SPECIAL_PLATE_CHARS = "0123456789ABCDEFGHKLMNPQRSTUVXYZ"
 
 ALLOWED_UPLOAD_EXTENSIONS = {"png", "jpg", "jpeg", "mp4", "avi", "mov"}
 MAX_VIDEO_FILE_SIZE_BYTES = 500 * 1024 * 1024  # 500 MB
@@ -46,4 +49,9 @@ VIDEO_CONFIG = {
     "ocr_confidence_threshold": 0.50,
     "clarity_threshold": 0.70,
     "default_fps": 30,
+    "tracker_iou_threshold": 0.30,
+    "tracker_max_age": 15,
+    "tracker_min_votes": 2,
+    "tracker_high_conf": 0.60,
+    "tracker_low_conf": 0.35,
 }
