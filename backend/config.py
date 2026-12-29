@@ -42,6 +42,12 @@ DETECTION_CONFIG = {
     "clarity_threshold": 0.70,
     "review_conf_threshold": 0.70,
     "two_line_aspect_threshold": 0.45,
+    # Ảnh mẫu sắc nét: lap_var 983-1578; mờ k=9: 14-25 -> mặc định 100.0 (tùy chỉnh theo camera)
+    "blur_laplacian_threshold": 100.0,
+    # Padding mỗi phía ROI biển số (5%, khuyến nghị 0.05-0.10)
+    "roi_padding_ratio": 0.05,
+    # OCR lặp thực tế: ~0.14 px; ký tự liền kề >= 8.1 px (biển xa ~70 px) -> mặc định 2.0 px
+    "char_nms_center_tolerance": 2.0,
 }
 
 VIDEO_CONFIG = {

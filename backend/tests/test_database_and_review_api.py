@@ -73,11 +73,12 @@ class _MultiPlateDummyRecognizer:
 
 
 def _build_three_zone_image() -> np.ndarray:
-    """Tạo ảnh kiểm thử 3 vùng sáng khác nhau tương ứng 3 biển số giả lập."""
-    img = np.full((120, 600, 3), 240, dtype=np.uint8)
-    img[:, 0:200] = 50
-    img[:, 200:400] = 130
-    img[:, 400:600] = 220
+    """Tạo ảnh kiểm thử 3 vùng sáng có vân sắc nét (không bị lọc mờ) cho 3 biển số giả lập."""
+    img = np.zeros((120, 600, 3), dtype=np.uint8)
+    grid = (((np.indices((120, 600)).sum(axis=0) // 4) % 2) * 2 - 1) * 10
+    img[:, 0:200] = (50 + grid[:, 0:200])[..., None].astype(np.uint8)
+    img[:, 200:400] = (130 + grid[:, 200:400])[..., None].astype(np.uint8)
+    img[:, 400:600] = (220 + grid[:, 400:600])[..., None].astype(np.uint8)
     return img
 
 
@@ -398,8 +399,10 @@ class TestMultiPlateAndReviewQueueAPI(unittest.TestCase):
                 10.0,
                 (520, 120),
             )
-            frame = np.full((120, 520, 3), 220, dtype=np.uint8)
-            frame[:, 0:300] = 60
+            frame = np.zeros((120, 520, 3), dtype=np.uint8)
+            grid = (((np.indices((120, 520)).sum(axis=0) // 4) % 2) * 2 - 1) * 10
+            frame[:, 0:300] = (60 + grid[:, 0:300])[..., None].astype(np.uint8)
+            frame[:, 300:520] = (220 + grid[:, 300:520])[..., None].astype(np.uint8)
             for _ in range(15):
                 writer.write(frame)
             writer.release()

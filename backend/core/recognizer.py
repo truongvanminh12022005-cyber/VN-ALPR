@@ -26,7 +26,7 @@ from backend.config import (
 )
 from backend.core.plate_rules import postprocess_plate
 from backend.core.plate_utils import sort_plate_characters
-from backend.core.preprocessing import enhance_plate_image
+from backend.core.preprocessing import deskew, enhance_plate_image
 
 logger = logging.getLogger(__name__)
 
@@ -157,12 +157,15 @@ class PlateRecognizer:
         preprocess: bool = False,
         aspect_threshold: float = DETECTION_CONFIG["two_line_aspect_threshold"],
         apply_vn_rules: bool = True,
+        use_deskew: bool = False,
     ) -> tuple[str, float]:
         """Nhận dạng, sắp xếp và hậu xử lý chuỗi ký tự theo luật biển số VN từ ảnh cắt biển."""
         if crop_img is None or crop_img.size == 0:
             return "", 0.0
 
-        ocr_input = enhance_plate_image(crop_img) if preprocess else crop_img
+        ocr_input = deskew(crop_img) if use_deskew else crop_img
+        if preprocess:
+            ocr_input = enhance_plate_image(ocr_input)
         results = self.model_ocr(ocr_input, verbose=False, conf=conf_threshold)
 
         chars: list[dict] = []
