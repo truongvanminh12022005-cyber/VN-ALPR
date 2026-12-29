@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import unittest
 
-from src.core.plate_rules import (
+from backend.core.plate_rules import (
     format_vn_plate,
     load_plate_rules,
     postprocess_plate,
     repair_vn_plate,
     validate_vn_plate,
 )
-from src.core.tracker import MultiFramePlateTracker, compute_bbox_iou, vote_plate_readings
+from backend.core.tracker import (
+    MultiFramePlateTracker,
+    compute_bbox_iou,
+    vote_plate_readings,
+)
 
 
 class TestVietnamesePlateRules(unittest.TestCase):

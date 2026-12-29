@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.config import EXEMPT_VEHICLES_CSV
-from src.core.violation import (
+from backend.config import EXEMPT_VEHICLES_CSV
+from backend.core.violation import (
     append_history_record,
     compute_history_stats,
     find_exempt_note,

@@ -2,7 +2,7 @@
 
 import re
 
-from src.config import DETECTION_CONFIG, SPECIAL_PLATE_CHARS, VALID_PLATE_CHARS
+from backend.config import DETECTION_CONFIG, SPECIAL_PLATE_CHARS, VALID_PLATE_CHARS
 
 
 def is_valid_plate_char(char: str, allow_special_vn: bool = False) -> bool:
