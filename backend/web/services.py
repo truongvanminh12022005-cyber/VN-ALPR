@@ -9,17 +9,23 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from src.config import DETECTION_CONFIG, EXEMPT_VEHICLES_CSV, VIDEO_CONFIG, VIOLATION_HISTORY_CSV
-from src.core.database import DatabaseManager
-from src.core.plate_rules import postprocess_plate
-from src.core.plate_utils import (
+from backend.config import (
+    DETECTION_CONFIG,
+    EXEMPT_VEHICLES_CSV,
+    VIDEO_CONFIG,
+    VIOLATION_HISTORY_CSV,
+)
+from backend.core.database import DatabaseManager
+from backend.core.plate_rules import postprocess_plate
+from backend.core.plate_utils import (
     classify_vehicle_by_plate_box,
     find_canonical_plate,
     normalize_plate,
 )
-from src.core.recognizer import PlateRecognizer
-from src.core.tracker import MultiFramePlateTracker
-from src.core.violation import (
+from backend.core.preprocessing import crop_plate_roi, is_blurry_frame
+from backend.core.recognizer import PlateRecognizer
+from backend.core.tracker import MultiFramePlateTracker
+from backend.core.violation import (
     append_history_record,
     detect_violations,
     find_exempt_note,
@@ -62,7 +68,14 @@ def evaluate_plate_detection(
     plate_conf = float(plate_box.get("confidence", 0.0))
 
     vehicle_type = classify_vehicle_by_plate_box(xmin, ymin, xmax, ymax)
-    crop = frame[ymin:ymax, xmin:xmax].copy()
+    crop = crop_plate_roi(
+        frame,
+        xmin,
+        ymin,
+        xmax,
+        ymax,
+        padding_ratio=DETECTION_CONFIG["roi_padding_ratio"],
+    )
 
     raw_plate_text, avg_conf = recognizer.read_plate_text(
         crop,
@@ -326,6 +339,10 @@ def process_realtime_frame(
 ) -> np.ndarray:
     """Xử lý toàn bộ biển số trên một khung hình camera trực tiếp và cập nhật trạng thái."""
     try:
+        if is_blurry_frame(frame, threshold=DETECTION_CONFIG["blur_laplacian_threshold"]):
+            logger.debug("Bỏ qua frame realtime bị mờ.")
+            return frame
+
         plates = recognizer.detect_plates(
             frame,
             conf_threshold=DETECTION_CONFIG["web_plate_conf"],
@@ -541,6 +558,11 @@ def process_video_file(
                 continue
 
             try:
+                if is_blurry_frame(frame, threshold=DETECTION_CONFIG["blur_laplacian_threshold"]):
+                    logger.debug("Bỏ qua frame video %d do bị mờ.", frame_count)
+                    out.write(frame)
+                    continue
+
                 plates = recognizer.detect_plates(
                     frame,
                     conf_threshold=plate_conf_thresh,

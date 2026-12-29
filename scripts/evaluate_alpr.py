@@ -25,8 +25,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.config import DATA_DIR, DETECTION_CONFIG  # noqa: E402
-from src.core.plate_utils import levenshtein_distance, normalize_plate  # noqa: E402
+from backend.config import DATA_DIR, DETECTION_CONFIG  # noqa: E402
+from backend.core.plate_utils import levenshtein_distance, normalize_plate  # noqa: E402
+from backend.core.preprocessing import crop_plate_roi  # noqa: E402
 
 COLUMNS = ["filename", "plate_text", "vehicle_type", "lines", "lighting", "difficulty"]
 ALLOWED_VALUES = {
@@ -260,7 +261,14 @@ def recognize(
     height, width = frame.shape[:2]
     detections = []
     for det in recognizer.detect_plates(frame, conf_threshold=plate_conf):
-        crop = frame[det["ymin"] : det["ymax"], det["xmin"] : det["xmax"]]
+        crop = crop_plate_roi(
+            frame,
+            det["xmin"],
+            det["ymin"],
+            det["xmax"],
+            det["ymax"],
+            padding_ratio=DETECTION_CONFIG["roi_padding_ratio"],
+        )
         try:
             text, _ = recognizer.read_plate_text(
                 crop,
@@ -481,7 +489,7 @@ def main() -> int:
 
     import torch
 
-    from src.core.recognizer import PlateRecognizer
+    from backend.core.recognizer import PlateRecognizer
 
     detections_by_image: dict[str, list[dict]] = {}
     seconds = evaluate(

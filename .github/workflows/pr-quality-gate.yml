@@ -56,7 +56,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-py312-pip-${{ hashFiles('requirements.txt') }}
+          key: ${{ runner.os }}-py312-pip-${{ hashFiles('backend/requirements.txt') }}
           restore-keys: |
             ${{ runner.os }}-py312-pip-
 
@@ -64,20 +64,20 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
-          pip install -r requirements.txt
+          pip install -r backend/requirements.txt
           pip install ruff
 
       - name: Kiểm tra kiến trúc tách tầng & cú pháp Backend
         run: python scripts/check_pr_rules.py --mode backend
 
       - name: Phân tích tĩnh mã nguồn Python (Ruff PEP 8)
-        run: ruff check main.py src tests scripts
+        run: ruff check backend scripts
 
       - name: Kiểm tra điểm chạy CLI chính
-        run: python main.py --help
+        run: python backend/main.py --help
 
       - name: Chạy toàn bộ bộ kiểm thử tự động (unittest)
-        run: python -m unittest discover -s tests -v
+        run: python -m unittest discover -s backend/tests -t . -v
 
   # 3. Frontend Web (HTML5, cú pháp Jinja2, khớp DOM ID & quy tắc fetch JS)
   frontend-ui-check:
